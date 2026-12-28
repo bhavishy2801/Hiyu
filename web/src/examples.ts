@@ -1,0 +1,207 @@
+// Ready-made comparisons.
+export type Example = {
+  name: string;
+  about: string;
+  a: { language: string; code: string };
+  b: { language: string; code: string };
+  /** With size, stdin is a template expanded for that n. */
+  cases: { name: string; stdin: string; size?: number }[];
+  scaling?: { template: string; sizes: string };
+};
+
+const PAIRS_READ = `#include <iostream>
+#include <unordered_map>
+#include <vector>
+
+int main() {
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+
+    int n;
+    long long target;
+    std::cin >> n >> target;
+    std::vector<long long> a(n);
+    for (auto& x : a) std::cin >> x;
+`;
+
+const COLLATZ_CPP = `#include <iostream>
+
+// Longest Collatz chain below the limit.
+int main() {
+    long long limit;
+    std::cin >> limit;
+    long long best = 0, start = 0;
+    for (long long i = 1; i < limit; ++i) {
+        long long n = i, steps = 0;
+        while (n != 1) {
+            n = n % 2 ? 3 * n + 1 : n / 2;
+            ++steps;
+        }
+        if (steps > best) {
+            best = steps;
+            start = i;
+        }
+    }
+    std::cout << start << " " << best << "\\n";
+}
+`;
+
+const matrix = (order: string) => `#include <iostream>
+#include <vector>
+
+int main() {
+    int n;
+    std::cin >> n;
+    std::vector<double> a(n * n), b(n * n), c(n * n, 0.0);
+    for (int i = 0; i < n * n; ++i) {
+        a[i] = i % 7 + 1;
+        b[i] = i % 5 + 1;
+    }
+
+${order}
+    double trace = 0;
+    for (int i = 0; i < n; ++i) trace += c[i * n + i];
+    std::cout << static_cast<long long>(trace) << "\\n";
+}
+`;
+
+export const EXAMPLES: Example[] = [
+  {
+    name: 'Counting pairs: nested loops or a hash map',
+    about: 'C++. A better algorithm, with the gap widening as inputs grow.',
+    a: {
+      language: 'cpp',
+      code: `${PAIRS_READ}
+    // Try every pair.
+    long long pairs = 0;
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (a[i] + a[j] == target) ++pairs;
+
+    std::cout << pairs << "\\n";
+}
+`,
+    },
+    b: {
+      language: 'cpp',
+      code: `${PAIRS_READ}
+    // Look up how many earlier values complete each pair.
+    long long pairs = 0;
+    std::unordered_map<long long, int> seen;
+    seen.reserve(n * 2);
+    for (long long x : a) {
+        if (auto it = seen.find(target - x); it != seen.end()) pairs += it->second;
+        ++seen[x];
+    }
+
+    std::cout << pairs << "\\n";
+}
+`,
+    },
+    cases: [{ name: '20,000 numbers', stdin: '{{n}} 100000\n{{ints n 1 100000}}\n', size: 20000 }],
+    scaling: { template: '{{n}} 100000\n{{ints n 1 100000}}\n', sizes: '4000, 8000, 16000, 32000' },
+  },
+  {
+    name: 'Matrix multiply: loop order and the cache',
+    about: 'C++. Same work, same result, different memory access.',
+    a: {
+      language: 'cpp',
+      code: matrix(`    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+            for (int k = 0; k < n; ++k)
+                c[i * n + j] += a[i * n + k] * b[k * n + j];
+`),
+    },
+    b: {
+      language: 'cpp',
+      code: matrix(`    // Walk both matrices row by row.
+    for (int i = 0; i < n; ++i)
+        for (int k = 0; k < n; ++k)
+            for (int j = 0; j < n; ++j)
+                c[i * n + j] += a[i * n + k] * b[k * n + j];
+`),
+    },
+    cases: [{ name: '400 × 400', stdin: '400\n' }],
+  },
+  {
+    name: 'Primes: trial division or a sieve',
+    about: 'Python. Replacing arithmetic with slicing.',
+    a: {
+      language: 'python',
+      code: `limit = int(input())
+
+count = 0
+for n in range(2, limit + 1):
+    d = 2
+    while d * d <= n:
+        if n % d == 0:
+            break
+        d += 1
+    else:
+        count += 1
+
+print(count)
+`,
+    },
+    b: {
+      language: 'python',
+      code: `limit = int(input())
+
+sieve = bytearray([1]) * (limit + 1)
+sieve[0:2] = b"\\0\\0"
+for p in range(2, int(limit ** 0.5) + 1):
+    if sieve[p]:
+        sieve[p * p :: p] = bytes(len(range(p * p, limit + 1, p)))
+
+print(sum(sieve))
+`,
+    },
+    cases: [{ name: 'Up to 60,000', stdin: '60000\n' }],
+    scaling: { template: '{{n}}\n', sizes: '20000, 40000, 80000, 160000' },
+  },
+  {
+    name: 'Collatz chains: Python or C++',
+    about: 'The same algorithm in two languages.',
+    a: {
+      language: 'python',
+      code: `# Longest Collatz chain below the limit.
+limit = int(input())
+best = start = 0
+for i in range(1, limit):
+    n, steps = i, 0
+    while n != 1:
+        n = 3 * n + 1 if n % 2 else n // 2
+        steps += 1
+    if steps > best:
+        best, start = steps, i
+print(start, best)
+`,
+    },
+    b: { language: 'cpp', code: COLLATZ_CPP },
+    cases: [{ name: 'Below 30,000', stdin: '30000\n' }],
+  },
+  {
+    name: 'Unique values: array search or a Set',
+    about: 'JavaScript. A common accidental quadratic.',
+    a: {
+      language: 'javascript',
+      code: `const values = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);
+
+const unique = [];
+for (const v of values) {
+  if (!unique.includes(v)) unique.push(v);
+}
+console.log(unique.length);
+`,
+    },
+    b: {
+      language: 'javascript',
+      code: `const values = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);
+
+console.log(new Set(values).size);
+`,
+    },
+    cases: [{ name: '30,000 numbers', stdin: '{{ints n 1 1000000}}\n', size: 30000 }],
+    scaling: { template: '{{ints n 1 1000000}}\n', sizes: '5000, 10000, 20000, 40000' },
+  },
+];

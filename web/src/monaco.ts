@@ -1,0 +1,95 @@
+// A trimmed Monaco: the full editor features, but only the languages Hiyu runs.
+import 'monaco-editor/features/register.all';
+import 'monaco-editor/languages/definitions/cpp/register';
+import 'monaco-editor/languages/definitions/csharp/register';
+import 'monaco-editor/languages/definitions/go/register';
+import 'monaco-editor/languages/definitions/java/register';
+import 'monaco-editor/languages/definitions/javascript/register';
+import 'monaco-editor/languages/definitions/lua/register';
+import 'monaco-editor/languages/definitions/php/register';
+import 'monaco-editor/languages/definitions/python/register';
+import 'monaco-editor/languages/definitions/ruby/register';
+import 'monaco-editor/languages/definitions/rust/register';
+import 'monaco-editor/languages/definitions/typescript/register';
+import 'monaco-editor/languages/definitions/elixir/register';
+import 'monaco-editor/languages/definitions/fsharp/register';
+import 'monaco-editor/languages/definitions/julia/register';
+import 'monaco-editor/languages/definitions/pascal/register';
+import 'monaco-editor/languages/definitions/perl/register';
+import 'monaco-editor/languages/definitions/r/register';
+import 'monaco-editor/languages/definitions/scala/register';
+import 'monaco-editor/languages/definitions/scheme/register';
+import 'monaco-editor/languages/definitions/shell/register';
+import 'monaco-editor/languages/definitions/sql/register';
+import 'monaco-editor/languages/definitions/swift/register';
+import * as monaco from 'monaco-editor/editor/editor.api';
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+
+self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
+
+/** Highlighting for languages Monaco does not know: comments, strings, numbers and keywords. */
+function define(id: string, line: RegExp, block: [RegExp, RegExp] | null, words: string) {
+  monaco.languages.register({ id });
+  monaco.languages.setMonarchTokensProvider(id, {
+    keywords: words.split(' '),
+    tokenizer: {
+      root: [
+        ...(block ? ([[block[0], 'comment', '@block']] as [RegExp, string, string][]) : []),
+        [line, 'comment'],
+        [/"(?:[^"\\]|\\.)*"/, 'string'],
+        [/'(?:[^'\\]|\\.)'/, 'string'],
+        [/\d[\w.]*/, 'number'],
+        [/[A-Z]\w*/, 'type'],
+        [/[a-z_]\w*/, { cases: { '@keywords': 'keyword', '@default': '' } }],
+      ],
+      ...(block ? { block: [[block[1], 'comment', '@pop'], [/./, 'comment']] as [RegExp, string, string?][] } : {}),
+    } as monaco.languages.IMonarchLanguage['tokenizer'],
+  });
+}
+const C_BLOCK: [RegExp, RegExp] = [/\/\*/, /\*\//];
+define('haskell', /--.*$/, [/\{-/, /-\}/], 'case class data default deriving do else forall foreign if import in infix infixl infixr instance let module newtype of qualified then type where');
+define('erlang', /%.*$/, null, 'after and andalso band begin bor bsl bsr bxor case catch div end fun if not of or orelse receive rem try when xor');
+define('pony', /\/\/.*$/, C_BLOCK, 'actor as be break class consume continue do else elseif embed end error for fun if in interface is iso let match new not object or primitive recover ref repeat return struct tag then trait trn try type until use val var where while with xor and box');
+define('zig', /\/\/.*$/, null, 'align allowzero and anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern false fn for if inline noalias noinline null or orelse packed pub resume return struct suspend switch test threadlocal true try undefined union unreachable usingnamespace var volatile while');
+define('nim', /#.*$/, [/#\[/, /\]#/], 'addr and as asm bind block break case cast concept const continue converter defer discard distinct div do echo elif else end enum except export finally for from func if import in include interface is isnot iterator let macro method mixin mod nil not notin object of or out proc ptr raise ref return shl shr static template try tuple type using var when while xor yield');
+define('d', /\/\/.*$/, C_BLOCK, 'abstract alias assert auto bool break byte case cast catch char class const continue default delegate do double else enum export extern false final finally float for foreach foreach_reverse function if immutable import in int interface invariant is lazy long mixin module new nothrow null out override package pragma private protected public pure real ref return scope shared short static string struct super switch synchronized template this throw true try typeof ubyte uint ulong union unittest ushort version void while with');
+define('groovy', /\/\/.*$/, C_BLOCK, 'abstract as assert boolean break byte case catch char class const continue def default do double else enum extends false final finally float for if implements import in instanceof int interface long new null package private protected public return short static super switch this throw throws trait true try var void while');
+/** Languages that borrow the highlighting of a close relative. */
+const RELATED: Record<string, string> = { bash: 'shell', lisp: 'scheme', ocaml: 'fsharp' };
+export const editorLanguage = (id: string) => RELATED[id] ?? id;
+
+const rules = (c: Record<string, string>) => [
+  { token: '', foreground: c.text },
+  { token: 'comment', foreground: c.comment, fontStyle: 'italic' },
+  { token: 'keyword', foreground: c.keyword },
+  { token: 'string', foreground: c.string },
+  { token: 'number', foreground: c.number },
+  { token: 'type', foreground: c.type },
+  { token: 'delimiter', foreground: c.punct },
+  { token: 'annotation', foreground: c.type },
+  { token: 'tag', foreground: c.type },
+];
+
+monaco.editor.defineTheme('hiyu-dark', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: rules({ text: 'dfe6ea', comment: '6f808a', keyword: 'c79bf2', string: '8fce9b', number: 'e9b872', type: '6cc4d4', punct: '93a1aa' }),
+  colors: {
+    'editor.background': '#14191d', 'editor.foreground': '#dfe6ea', 'editorLineNumber.foreground': '#4c5a63', 'editorLineNumber.activeForeground': '#a9b6be',
+    'editor.lineHighlightBackground': '#1a2126', 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': '#2c4a66', 'editorIndentGuide.background1': '#222b31',
+    'editorWidget.background': '#1b2227', 'editorWidget.border': '#2c373e', 'editorCursor.foreground': '#e6ebee', 'scrollbarSlider.background': '#93a1aa2e', 'editorOverviewRuler.border': '#00000000',
+  },
+});
+monaco.editor.defineTheme('hiyu-light', {
+  base: 'vs',
+  inherit: true,
+  rules: rules({ text: '1a2329', comment: '6b7982', keyword: '7a35b8', string: '1d7a3c', number: '9a5400', type: '08687a', punct: '56646d' }),
+  colors: {
+    'editor.background': '#ffffff', 'editor.foreground': '#1a2329', 'editorLineNumber.foreground': '#a3afb6', 'editorLineNumber.activeForeground': '#46545d',
+    'editor.lineHighlightBackground': '#f4f7f8', 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': '#cbdff7', 'editorIndentGuide.background1': '#e6ebee',
+    'editorWidget.background': '#ffffff', 'editorWidget.border': '#d7dee2', 'editorCursor.foreground': '#141b20', 'scrollbarSlider.background': '#56646d2e', 'editorOverviewRuler.border': '#00000000',
+  },
+});
+
+document.fonts.ready.then(() => monaco.editor.remeasureFonts());
+export default monaco;

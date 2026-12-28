@@ -1,0 +1,85 @@
+{
+  "name": "hiyu",
+  "productName": "Hiyu",
+  "version": "1.1.0",
+  "description": "Compare two programs: verify they agree, then measure which is faster and by how much.",
+  "author": "Hiyu",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "npm run build && node server/index.js",
+    "serve": "node server/index.js",
+    "dev": "node scripts/dev.js",
+    "build": "vite build",
+    "build:hosted": "vite build --mode hosted",
+    "typecheck": "tsc --noEmit -p web",
+    "build:runner": "node scripts/build-runner.js",
+    "desktop": "npm run build && electron .",
+    "dist": "npm run build && electron-builder",
+    "test:cloud": "node test/cloud.mjs",
+    "test": "node --test --test-concurrency=3 test/pure.test.js test/cloud.test.js test/languages.test.js test/failures.test.js test/server.test.js && node --test test/timing.test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "monaco-editor": "^0.58.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "build": {
+    "appId": "app.hiyu.desktop",
+    "productName": "Hiyu",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**",
+      "engine/**",
+      "server/**",
+      "native/**",
+      "web/dist/**",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "asarUnpack": [
+      "native/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "desktop/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Hiyu-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "desktop/icon.png",
+      "category": "public.app-category.developer-tools"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "desktop/icon.png",
+      "category": "Development"
+    },
+    "electronLanguages": [
+      "en-US"
+    ]
+  }
+}

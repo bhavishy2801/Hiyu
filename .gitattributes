@@ -1,0 +1,4 @@
+# The engine source is sent to Linux machines as it is, so it must keep Linux line endings.
+* text=auto eol=lf
+*.png binary
+*.exe binary
