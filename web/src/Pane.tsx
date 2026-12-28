@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import monaco, { editorLanguage } from './monaco';
+import { THEMES, type ThemeId } from './themes';
+import monaco, { editorLanguage, paintEditor } from './monaco';
 import { draftOf, emptyDraft, settle } from './store';
 import type { Diagnostic, Draft, Environment, SideId, SideState } from './types';
 import { download, Icon, IconButton, Select } from './ui';
 
 export const SIDE_NAME = { a: 'Reference', b: 'Candidate' } as const;
 
-function Editor({ side, language, code, diagnostics, dark, reveal, onChange }: { side: SideId; language: string; code: string; diagnostics: Diagnostic[]; dark: boolean; reveal: { line: number; column: number } | null; onChange: (v: string) => void }) {
+function Editor({ side, language, code, diagnostics, theme, reveal, onChange }: { side: SideId; language: string; code: string; diagnostics: Diagnostic[]; theme: ThemeId; reveal: { line: number; column: number } | null; onChange: (v: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<ReturnType<typeof monaco.editor.create> | null>(null);
   const change = useRef(onChange);
@@ -16,7 +17,6 @@ function Editor({ side, language, code, diagnostics, dark, reveal, onChange }: {
     const e = monaco.editor.create(host.current!, {
       value: code,
       language: editorLanguage(language),
-      theme: document.documentElement.dataset.theme === 'light' ? 'hiyu-light' : 'hiyu-dark',
       ariaLabel: `${SIDE_NAME[side]} code`,
       automaticLayout: true,
       fontFamily: "'JetBrains Mono Variable', Consolas, monospace",
@@ -63,8 +63,8 @@ function Editor({ side, language, code, diagnostics, dark, reveal, onChange }: {
   }, [code]);
 
   useEffect(() => {
-    monaco.editor.setTheme(dark ? 'hiyu-dark' : 'hiyu-light');
-  }, [dark]);
+    paintEditor(THEMES.find((t) => t.id === theme)!.dark);
+  }, [theme]);
 
   useEffect(() => {
     const model = editor.current!.getModel()!;
@@ -99,7 +99,7 @@ type Props = {
   state: SideState;
   env: Environment | null;
   diagnostics: Diagnostic[];
-  dark: boolean;
+  theme: ThemeId;
   reveal: { line: number; column: number } | null;
   busy: boolean;
   onChange: (s: SideState) => void;
@@ -107,7 +107,7 @@ type Props = {
   onNotice: (text: string) => void;
 };
 
-export function Pane({ side, state, env, diagnostics, dark, reveal, busy, onChange, onRun, onNotice }: Props) {
+export function Pane({ side, state, env, diagnostics, theme, reveal, busy, onChange, onRun, onNotice }: Props) {
   const file = useRef<HTMLInputElement>(null);
   const [dropping, setDropping] = useState(false);
   const draft = draftOf(state);
@@ -176,19 +176,10 @@ export function Pane({ side, state, env, diagnostics, dark, reveal, busy, onChan
             </optgroup>
           )}
         </Select>
-        {language && !language.toolchains.length && <span className="hint">Not installed on this computer. Run in the cloud to use it.</span>}
-        {language && language.toolchains.length > 0 && (
-          <>
-            <Select label="Compiler or runtime" value={draft.toolchain} onChange={(id) => patch(settle({ ...draft, toolchain: id }, state.language, env!))} options={language.toolchains.map((t) => ({ value: t.id, label: t.name }))} />
-            {toolchain && toolchain.standards.length > 1 && <Select label="Language version" value={draft.standard} onChange={(v) => patch({ standard: v })} options={toolchain.standards} />}
-            {toolchain && toolchain.modes.length > 1 && <Select label="Optimization" value={draft.mode} onChange={(v) => patch({ mode: v })} options={toolchain.modes} />}
-            <input className="flags" aria-label="Extra flags" title="Extra compiler or runtime flags, for example -march=native" placeholder="Extra flags" spellCheck={false} value={draft.flags} onChange={(e) => patch({ flags: e.target.value })} />
-          </>
-        )}
         <span className="spacer" />
         <IconButton icon="open" label="Open a file" onClick={() => file.current?.click()} />
         <IconButton icon="save" label="Save as a file" onClick={() => download(`${SIDE_NAME[side].toLowerCase()}.${language?.ext ?? 'txt'}`, draft.code)} />
-        <button type="button" className="text-button" onClick={onRun} disabled={busy || !toolchain} title={`Run only the ${SIDE_NAME[side].toLowerCase()} on the selected input`}>
+        <button type="button" className="text-button outlined" onClick={onRun} disabled={busy || !toolchain} title={`Run only the ${SIDE_NAME[side].toLowerCase()} on the selected input`}>
           <Icon name="play" size={12} />
           Run
         </button>
@@ -202,7 +193,18 @@ export function Pane({ side, state, env, diagnostics, dark, reveal, busy, onChan
           }}
         />
       </header>
-      <Editor side={side} language={state.language} code={draft.code} diagnostics={diagnostics} dark={dark} reveal={reveal} onChange={(code) => code !== draftOf(latest.current).code && patch({ code })} />
+      <div className="pane-build">
+        {language && !language.toolchains.length && <span className="hint">Not installed on this computer. Run in the cloud to use it.</span>}
+        {language && language.toolchains.length > 0 && (
+          <>
+            <Select label="Compiler or runtime" value={draft.toolchain} onChange={(id) => patch(settle({ ...draft, toolchain: id }, state.language, env!))} options={language.toolchains.map((t) => ({ value: t.id, label: t.name }))} />
+            {toolchain && toolchain.standards.length > 1 && <Select label="Language version" value={draft.standard} onChange={(v) => patch({ standard: v })} options={toolchain.standards} />}
+            {toolchain && toolchain.modes.length > 1 && <Select label="Optimization" value={draft.mode} onChange={(v) => patch({ mode: v })} options={toolchain.modes} />}
+            <input className="flags" aria-label="Extra flags" title="Extra compiler or runtime flags, for example -march=native" placeholder="Extra flags" spellCheck={false} value={draft.flags} onChange={(e) => patch({ flags: e.target.value })} />
+          </>
+        )}
+      </div>
+      <Editor side={side} language={state.language} code={draft.code} diagnostics={diagnostics} theme={theme} reveal={reveal} onChange={(code) => code !== draftOf(latest.current).code && patch({ code })} />
     </section>
   );
 }

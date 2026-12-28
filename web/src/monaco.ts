@@ -24,6 +24,7 @@ import 'monaco-editor/languages/definitions/sql/register';
 import 'monaco-editor/languages/definitions/swift/register';
 import * as monaco from 'monaco-editor/editor/editor.api';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import { themeColor } from './themes';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -70,26 +71,23 @@ const rules = (c: Record<string, string>) => [
   { token: 'tag', foreground: c.type },
 ];
 
-monaco.editor.defineTheme('hiyu-dark', {
-  base: 'vs-dark',
-  inherit: true,
-  rules: rules({ text: 'dfe6ea', comment: '6f808a', keyword: 'c79bf2', string: '8fce9b', number: 'e9b872', type: '6cc4d4', punct: '93a1aa' }),
-  colors: {
-    'editor.background': '#14191d', 'editor.foreground': '#dfe6ea', 'editorLineNumber.foreground': '#4c5a63', 'editorLineNumber.activeForeground': '#a9b6be',
-    'editor.lineHighlightBackground': '#1a2126', 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': '#2c4a66', 'editorIndentGuide.background1': '#222b31',
-    'editorWidget.background': '#1b2227', 'editorWidget.border': '#2c373e', 'editorCursor.foreground': '#e6ebee', 'scrollbarSlider.background': '#93a1aa2e', 'editorOverviewRuler.border': '#00000000',
-  },
-});
-monaco.editor.defineTheme('hiyu-light', {
-  base: 'vs',
-  inherit: true,
-  rules: rules({ text: '1a2329', comment: '6b7982', keyword: '7a35b8', string: '1d7a3c', number: '9a5400', type: '08687a', punct: '56646d' }),
-  colors: {
-    'editor.background': '#ffffff', 'editor.foreground': '#1a2329', 'editorLineNumber.foreground': '#a3afb6', 'editorLineNumber.activeForeground': '#46545d',
-    'editor.lineHighlightBackground': '#f4f7f8', 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': '#cbdff7', 'editorIndentGuide.background1': '#e6ebee',
-    'editorWidget.background': '#ffffff', 'editorWidget.border': '#d7dee2', 'editorCursor.foreground': '#141b20', 'scrollbarSlider.background': '#56646d2e', 'editorOverviewRuler.border': '#00000000',
-  },
-});
+/** Gives the editor the colors of the page's theme. Call again after the theme changes. */
+export function paintEditor(dark: boolean) {
+  const c = (name: string) => themeColor(name);
+  const token = (name: string) => c(name).slice(1);
+  monaco.editor.defineTheme('hiyu', {
+    base: dark ? 'vs-dark' : 'vs',
+    inherit: true,
+    rules: rules({ text: token('text'), comment: token('code-comment'), keyword: token('code-keyword'), string: token('code-string'), number: token('code-number'), type: token('code-type'), punct: token('muted') }),
+    colors: {
+      'editor.background': c('surface'), 'editor.foreground': c('text'), 'editorLineNumber.foreground': `${c('muted')}88`, 'editorLineNumber.activeForeground': c('text'),
+      'editor.lineHighlightBackground': `${c('raised')}99`, 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': `${c('a')}${dark ? '55' : '38'}`, 'editorIndentGuide.background1': c('rule'),
+      'editorWidget.background': c('raised'), 'editorWidget.border': c('rule'), 'editorCursor.foreground': c('text'), 'scrollbarSlider.background': `${c('muted')}33`, 'scrollbarSlider.hoverBackground': `${c('muted')}55`,
+      'editorOverviewRuler.border': '#00000000', focusBorder: c('focus'),
+    },
+  });
+  monaco.editor.setTheme('hiyu');
+}
 
 document.fonts.ready.then(() => monaco.editor.remeasureFonts());
 export default monaco;

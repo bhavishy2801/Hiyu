@@ -1,15 +1,144 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="midnight">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Compare two programs: check that they agree, then measure which is faster and by how much." />
+    <title>Hiyu: find out which code is faster</title>
+    <meta name="description" content="Put two programs side by side in any of 30 languages. Hiyu checks that they print the same answers, then measures which one is faster and by how much. Free, with nothing to install." />
+    <link rel="canonical" href="https://hiyu.bhavishy.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://hiyu.bhavishy.dev/" />
+    <meta property="og:title" content="Hiyu: find out which code is faster" />
+    <meta property="og:description" content="Two programs, same answers, one winner. 30 languages, nothing to install." />
+    <meta property="og:image" content="https://hiyu.bhavishy.dev/social.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <title>Hiyu</title>
     <script src="/theme.js"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <header class="nav">
+      <a class="brand" href="/" aria-label="Hiyu home"><svg class="logo" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect class="a" x="1" y="4.5" width="22" height="6.5" rx="1.8" /><rect class="b" x="1" y="13" width="9.5" height="6.5" rx="1.8" /></svg>Hiyu</a>
+      <nav aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#languages">Languages</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/bhavishy2801/Hiyu">GitHub</a>
+      </nav>
+      <a class="button small" href="/app/">Open Hiyu</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Find out which <br />code is faster.</h1>
+        <div class="pitch">
+          <p>Put two programs side by side. Hiyu checks that they print the same answers, then measures the speedup. 30 languages, nothing to install.</p>
+          <div class="actions">
+            <a class="button" href="/app/">Open in your browser</a>
+            <a class="button second" data-download href="#download"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8.500M4.5 7.2 8 10.700l3.5-3.500M2.5 13.500h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>Download for Windows</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="track" aria-label="A real comparison, replayed">
+        <div class="matchups" role="group" aria-label="Choose a comparison"></div>
+        <div class="lane a"><div class="lane-name"><strong></strong><span></span></div><div class="lane-run"><i></i><b></b></div></div>
+        <div class="lane b"><div class="lane-name"><strong></strong><span></span></div><div class="lane-run"><i></i><b></b></div></div>
+        <div class="finish">
+          <p class="speedup" aria-live="polite"></p>
+          <p class="slowed"></p>
+          <button type="button" class="link" id="replay">Replay</button>
+          <a class="link" id="try" href="/app/">Open these two programs</a>
+        </div>
+        <noscript><p class="slowed">Turn on JavaScript to watch the race and to use Hiyu.</p></noscript>
+      </section>
+
+      <section class="preview" aria-label="The Hiyu editor">
+        <img id="shot" width="1440" height="900" alt="Hiyu comparing two C++ programs: the code on both sides, and below it the verdict, the timings and a scorecard." />
+        <div class="palette">
+          <p>Five themes. Pick one, and this page changes too.</p>
+          <div class="swatches" role="group" aria-label="Theme"></div>
+        </div>
+      </section>
+
+      <section class="how" id="how">
+        <h2>What happens when you press Test</h2>
+        <article>
+          <div>
+            <h3>The answers have to match</h3>
+            <p>Both programs run on every input you give. If they disagree, Hiyu stops and shows the first character that differs. A fast wrong answer never gets a score.</p>
+          </div>
+          <div class="figure">
+            <table class="answers">
+              <caption>Adding up the numbers below n. The candidate stores the sum in 32 bits.</caption>
+              <thead><tr><th scope="col">n</th><th scope="col"><i class="dot a"></i>Reference</th><th scope="col"><i class="dot b"></i>Candidate</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">1,000</th><td>499500</td><td>499500</td></tr>
+                <tr><th scope="row">10,000</th><td>49995000</td><td>49995000</td></tr>
+                <tr class="differs"><th scope="row">100,000</th><td><mark>4</mark>999950000</td><td><mark>7</mark>04982704</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+        <article>
+          <div>
+            <h3>Then they take turns</h3>
+            <p>Reference, candidate, reference, candidate, on the same machine. If the machine slows down for a moment, it slows down for both. Every round is kept, so you can see the spread for yourself.</p>
+          </div>
+          <div class="figure"><div class="turns" role="img"></div><p class="caption" id="turns-note"></p></div>
+        </article>
+        <article>
+          <div>
+            <h3>The verdict comes with its doubt</h3>
+            <p>One number is easy to believe and easy to get wrong. Hiyu gives the range the true speedup most likely lies in. When that range touches 1×, it says “No clear difference”.</p>
+          </div>
+          <div class="figure"><div class="ranges" role="img"></div><p class="caption">Speedup of the five built-in examples, with 95% intervals.</p></div>
+        </article>
+        <p class="more">You also get memory, compile time, program size, code complexity and how the time grows with the input, plus one overall score that you can weight yourself.</p>
+      </section>
+
+      <section class="languages" id="languages">
+        <h2>Pick any two. <br />They don’t have to match.</h2>
+        <div class="language-names" role="group" aria-label="Languages"></div>
+        <div class="language-detail" aria-live="polite"></div>
+      </section>
+
+      <section class="get" id="download">
+        <h2>Two ways to run it</h2>
+        <div class="ways">
+          <div class="way">
+            <h3>In your browser</h3>
+            <p>Opens right away on any computer. Your programs are built and run on a cloud machine, so yours does none of the work.</p>
+            <a class="button" href="/app/">Open Hiyu</a>
+          </div>
+          <div class="way">
+            <h3>On Windows</h3>
+            <p>The same app in its own window. It uses the cloud too, and can also run programs with the compilers on your PC: steadier numbers, longer tests, and your code stays with you.</p>
+            <a class="button" data-download href="https://github.com/bhavishy2801/Hiyu/releases/latest">Download for Windows</a>
+            <p class="fine">Version <span id="version"></span> for 64-bit Windows 10 and 11, about 110 MB. The installer isn’t signed yet, so Windows may ask you to confirm: choose More info, then Run anyway.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="questions">
+        <h2>Before you trust it</h2>
+        <details><summary>Where does my code go?</summary><p>In the cloud, your code and inputs are sent to <a href="https://wandbox.org">Wandbox</a>, a free public service that Hiyu does not control. Leave out anything secret. In the Windows app you can switch to “This computer”, and then nothing leaves your PC.</p></details>
+        <details><summary>Why does the cloud compare processor time?</summary><p>Cloud machines are shared, and a program spends much of its time there waiting for a turn. Processor time counts only the work it does itself. For programs that use several threads or wait on purpose, use the Windows app and your own computer.</p></details>
+        <details><summary>How big can a test be?</summary><p>In the cloud, each run gets up to 20 seconds of processor time and 1200 MB of memory, and a whole test about 70 seconds. Most finish in 10 to 90 seconds. On your own computer you set the limits.</p></details>
+        <details><summary>What does it cost?</summary><p>Nothing. There is no account either. Your work is saved in your own browser.</p></details>
+      </section>
+
+      <section class="last">
+        <h2>So, is yours faster?</h2>
+        <a class="button" href="/app/">Find out</a>
+      </section>
+    </main>
+
+    <footer>
+      <span>Hiyu, by <a href="https://github.com/bhavishy2801">bhavishy2801</a></span>
+      <a href="https://github.com/bhavishy2801/Hiyu">Source code</a>
+      <a href="https://github.com/bhavishy2801/Hiyu/issues">Report a problem</a>
+      <span>Cloud runs by <a href="https://wandbox.org">Wandbox</a></span>
+    </footer>
+    <script type="module" src="/src/home/home.ts"></script>
   </body>
 </html>

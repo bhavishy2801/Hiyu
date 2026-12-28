@@ -1,0 +1,39 @@
+/* Every color in Hiyu. The code editor and the desktop window read these too.
+   a and b are the two programs; they mean the same thing on every screen. */
+:root, [data-theme='midnight'] {
+  --bg: #0c1020; --surface: #131830; --raised: #1b2140; --hover: #262d52; --rule: #293056;
+  --text: #e8ebf8; --muted: #9ba4c7; --a: #5b8dff; --b: #f0722e; --good: #45d196; --bad: #ff7d7d; --warn: #f0b849;
+  --ink: #f1f3fc; --on-ink: #0c1020; --on-lane: #0c1020; --lane-ink: #f1f3fc; --focus: #8fb1ff; --shadow: 0 18px 48px #04061299;
+  --code-comment: #7d87ad; --code-keyword: #c4a1ff; --code-string: #8ddfa8; --code-number: #ffc27a; --code-type: #6fd3ee;
+  color-scheme: dark;
+}
+[data-theme='carbon'] {
+  --bg: #0f0f10; --surface: #18181a; --raised: #232326; --hover: #2f2f33; --rule: #313135;
+  --text: #ededee; --muted: #a2a2a8; --a: #4d9bf5; --b: #df7627; --good: #4cc38a; --bad: #f2777a; --warn: #e2b04a;
+  --ink: #f4f4f5; --on-ink: #0f0f10; --on-lane: #0f0f10; --lane-ink: #f4f4f5; --focus: #8dbdf5; --shadow: 0 18px 48px #000a;
+  --code-comment: #85858c; --code-keyword: #d3a4f0; --code-string: #a3d18f; --code-number: #eab676; --code-type: #7fcbd8;
+}
+[data-theme='evergreen'] {
+  --bg: #0a1613; --surface: #10211c; --raised: #182f28; --hover: #224038; --rule: #25453b;
+  --text: #e4f1eb; --muted: #94b5a8; --a: #4596ee; --b: #e67a2e; --good: #5bd68f; --bad: #ff8379; --warn: #ecbd55;
+  --ink: #edf7f2; --on-ink: #0a1613; --on-lane: #0a1613; --lane-ink: #edf7f2; --focus: #92c6ff; --shadow: 0 18px 48px #020a0799;
+  --code-comment: #7a9c8f; --code-keyword: #f2a6c6; --code-string: #a6dd86; --code-number: #f6c177; --code-type: #7ad7d3;
+}
+[data-theme='daylight'], [data-theme='sand'] { color-scheme: light; }
+[data-theme='daylight'] {
+  --bg: #e8ecf8; --surface: #ffffff; --raised: #f0f3fc; --hover: #e1e6f6; --rule: #d2d9ee;
+  --text: #131833; --muted: #535c82; --a: #2c5eea; --b: #c64a07; --good: #0f7349; --bad: #bd2c37; --warn: #855800;
+  --ink: #131833; --on-ink: #ffffff; --on-lane: #ffffff; --lane-ink: #131833; --focus: #2c5eea; --shadow: 0 18px 48px #1318332e;
+  --code-comment: #667096; --code-keyword: #7330bd; --code-string: #14713f; --code-number: #994c00; --code-type: #08647f;
+}
+[data-theme='sand'] {
+  --bg: #e9e1d2; --surface: #fbf8f2; --raised: #f2ebdf; --hover: #e7dccb; --rule: #d8ccb8;
+  --text: #2a2217; --muted: #665a47; --a: #1f62c4; --b: #c04c0c; --good: #2d6b3f; --bad: #b0302a; --warn: #805600;
+  --ink: #2a2217; --on-ink: #fbf8f2; --on-lane: #ffffff; --lane-ink: #2a2217; --focus: #1f62c4; --shadow: 0 18px 48px #2a221733;
+  --code-comment: #756850; --code-keyword: #883a86; --code-string: #3c6a26; --code-number: #964808; --code-type: #14646d;
+}
+
+/* A small sample of a theme, for choosing one. */
+.theme-chip { display: grid; gap: 4px; align-content: center; height: 44px; padding: 0 9px; border-radius: 6px; background: var(--surface); border: 1px solid var(--rule); overflow: hidden; }
+.theme-chip b { display: block; height: 7px; border-radius: 2px; background: var(--a); }
+.theme-chip b + b { width: 42%; background: var(--b); }

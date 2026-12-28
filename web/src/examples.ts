@@ -1,5 +1,7 @@
 // Ready-made comparisons.
 export type Example = {
+  /** Used in links from the home page. */
+  id: string;
   name: string;
   about: string;
   a: { language: string; code: string };
@@ -67,6 +69,7 @@ ${order}
 
 export const EXAMPLES: Example[] = [
   {
+    id: 'pairs',
     name: 'Counting pairs: nested loops or a hash map',
     about: 'C++. A better algorithm, with the gap widening as inputs grow.',
     a: {
@@ -102,6 +105,7 @@ export const EXAMPLES: Example[] = [
     scaling: { template: '{{n}} 100000\n{{ints n 1 100000}}\n', sizes: '4000, 8000, 16000, 32000' },
   },
   {
+    id: 'matrix',
     name: 'Matrix multiply: loop order and the cache',
     about: 'C++. Same work, same result, different memory access.',
     a: {
@@ -124,6 +128,7 @@ export const EXAMPLES: Example[] = [
     cases: [{ name: '400 × 400', stdin: '400\n' }],
   },
   {
+    id: 'primes',
     name: 'Primes: trial division or a sieve',
     about: 'Python. Replacing arithmetic with slicing.',
     a: {
@@ -160,6 +165,7 @@ print(sum(sieve))
     scaling: { template: '{{n}}\n', sizes: '20000, 40000, 80000, 160000' },
   },
   {
+    id: 'collatz',
     name: 'Collatz chains: Python or C++',
     about: 'The same algorithm in two languages.',
     a: {
@@ -181,6 +187,7 @@ print(start, best)
     cases: [{ name: 'Below 30,000', stdin: '30000\n' }],
   },
   {
+    id: 'unique',
     name: 'Unique values: array search or a Set',
     about: 'JavaScript. A common accidental quadratic.',
     a: {

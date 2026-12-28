@@ -85,23 +85,6 @@ export function addHistory(list: HistoryEntry[], entry: HistoryEntry): HistoryEn
 }
 export const clearHistory = () => write('hiyu.history', []);
 
-export type ThemeChoice = 'system' | 'light' | 'dark';
-export const loadTheme = (): ThemeChoice => {
-  try {
-    const t = localStorage.getItem('hiyu.theme');
-    return t === 'light' || t === 'dark' ? t : 'system';
-  } catch {
-    return 'system';
-  }
-};
-export const saveTheme = (t: ThemeChoice) => {
-  try {
-    localStorage.setItem('hiyu.theme', t);
-  } catch {
-    // not remembered, still applied
-  }
-};
-/** Where programs run. The cloud needs nothing installed, so it is the default. */
 /** A public website has no engine of its own, so only the cloud can run programs there. */
 export const HOSTED = import.meta.env.MODE === 'hosted';
 export const loadPlace = (): Place => (!HOSTED && read<Place>('hiyu.place') === 'local' ? 'local' : 'cloud');

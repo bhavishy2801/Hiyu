@@ -10,25 +10,30 @@ import { serveStatic } from '../server/static.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ORIGIN = 'app://hiyu';
-const COLORS = { dark: { bg: '#0e1215', symbol: '#e6ebee' }, light: { bg: '#e9edf0', symbol: '#141b20' } };
+const START = `${ORIGIN}/app/`;
+const BAR = 52;
+// The window's own colors until the page reports its theme; later starts reuse the last ones.
+const COLORS = { dark: { bg: '#0c1020', symbol: '#e8ebf8' }, light: { bg: '#e8ecf8', symbol: '#131833' } };
+const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 app.setAppUserModelId('app.hiyu.desktop');
 
 let window;
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
+const deviceColors = () => COLORS[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 const readState = () => {
   try {
     const s = JSON.parse(readFileSync(stateFile(), 'utf8'));
-    return { width: Math.max(900, s.width | 0), height: Math.max(600, s.height | 0), maximized: Boolean(s.maximized), theme: s.theme === 'light' ? 'light' : 'dark' };
+    return { width: Math.max(900, s.width | 0), height: Math.max(600, s.height | 0), maximized: Boolean(s.maximized), colors: isColor(s.colors?.bg) && isColor(s.colors?.symbol) ? s.colors : deviceColors() };
   } catch {
-    return { width: 1440, height: 900, maximized: false, theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' };
+    return { width: 1440, height: 900, maximized: false, colors: deviceColors() };
   }
 };
 
 function createWindow() {
   const state = readState();
-  const color = COLORS[state.theme];
+  const color = state.colors;
   window = new BrowserWindow({
     width: state.width,
     height: state.height,
@@ -39,7 +44,7 @@ function createWindow() {
     icon: path.join(here, 'icon.png'),
     backgroundColor: color.bg,
     titleBarStyle: 'hidden',
-    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 16, y: 16 } } : { titleBarOverlay: { color: color.bg, symbolColor: color.symbol, height: 46 } }),
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 16, y: 19 } } : { titleBarOverlay: { color: color.bg, symbolColor: color.symbol, height: BAR } }),
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   if (state.maximized) window.maximize();
@@ -48,18 +53,18 @@ function createWindow() {
     try {
       mkdirSync(path.dirname(stateFile()), { recursive: true });
       const { width, height } = window.getNormalBounds();
-      writeFileSync(stateFile(), JSON.stringify({ width, height, maximized: window.isMaximized(), theme: state.theme }));
+      writeFileSync(stateFile(), JSON.stringify({ width, height, maximized: window.isMaximized(), colors: state.colors }));
     } catch {
       // the window size is a convenience, not worth an error on exit
     }
   });
   window.on('closed', () => (window = null));
-  ipcMain.removeAllListeners('theme');
-  ipcMain.on('theme', (_event, theme) => {
-    if (!Object.hasOwn(COLORS, theme) || !window) return;
-    state.theme = theme;
-    window.setBackgroundColor(COLORS[theme].bg);
-    if (process.platform !== 'darwin') window.setTitleBarOverlay({ color: COLORS[theme].bg, symbolColor: COLORS[theme].symbol, height: 46 });
+  ipcMain.removeAllListeners('colors');
+  ipcMain.on('colors', (_event, bg, symbol) => {
+    if (!isColor(bg) || !isColor(symbol) || !window) return;
+    state.colors = { bg, symbol };
+    window.setBackgroundColor(bg);
+    if (process.platform !== 'darwin') window.setTitleBarOverlay({ color: bg, symbolColor: symbol, height: BAR });
   });
   // This window only ever shows the app itself.
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -69,7 +74,7 @@ function createWindow() {
   window.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith(`${ORIGIN}/`)) event.preventDefault();
   });
-  window.loadURL(`${ORIGIN}/`);
+  window.loadURL(START);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

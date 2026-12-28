@@ -30,7 +30,7 @@ export function Progress({ live }: { live: Live }) {
           <div className="track">{live.samples.map((x, i) => <i key={i} className={`dot live ${s}`} style={{ left: `${(x[s] / max) * 100}%` }} />)}</div>
         </div>
       ))}
-      <p className="hint">{live.retry && 'The cloud machine was too slow on the first try, so Hiyu is trying once more. '}Each mark is one round. {live.place === 'cloud' ? 'Both programs are built and run in turns on the same cloud machine, not on your computer. A test usually takes 20 to 80 seconds.' : 'Leave the computer alone for the steadiest numbers.'}</p>
+      <p className="hint">{live.retry && 'The cloud machine was too slow on the first try, so Hiyu is trying once more. '}Each mark is one round. {live.place === 'cloud' ? 'Both programs are built and run in turns on the same cloud machine, not on your computer. A test usually takes 10 to 90 seconds.' : 'Leave the computer alone for the steadiest numbers.'}</p>
     </div>
   );
 }

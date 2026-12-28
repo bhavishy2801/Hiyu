@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
 import { has, side } from './helpers.js';
@@ -24,6 +25,16 @@ test('other websites are kept out', async () => {
   assert.equal(await raw({ origin: `http://127.0.0.1:${port}` }), 200);
   assert.equal((await call('/api/run', {}, { 'content-type': 'text/plain' })).status, 403);
   assert.notEqual(await raw({}, '/..%2f..%2fpackage.json'), 200);
+});
+
+test('the home page and the app are separate pages', { skip: !existsSync(new URL('../web/dist/app/index.html', import.meta.url)) }, async () => {
+  assert.match(await (await call('/')).text(), /Find out which/);
+  assert.match(await (await call('/app/')).text(), /id="root"/);
+  const r = await fetch(`http://127.0.0.1:${port}/app?example=pairs`, { redirect: 'manual' });
+  assert.equal(r.status, 308);
+  assert.equal(r.headers.get('location'), '/app/?example=pairs');
+  assert.equal((await call('/shots/midnight.webp')).headers.get('content-type'), 'image/webp');
+  assert.equal((await call('/nothing')).status, 404);
 });
 
 test('bad requests get clear answers', async () => {

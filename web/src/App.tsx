@@ -6,13 +6,14 @@ import { Inputs } from './Inputs';
 import { Pane, SIDE_NAME } from './Pane';
 import { FailureView, Progress, type Live } from './Progress';
 import { Results } from './Results';
-import { addHistory, applyExample, clearHistory, draftOf, loadHistory, HOSTED, loadPlace, loadTheme, loadWorkspace, newId, savePlace, saveTheme, saveWorkspace, settleWorkspace, type HistoryEntry, type ThemeChoice } from './store';
+import { addHistory, applyExample, clearHistory, draftOf, loadHistory, HOSTED, loadPlace, loadWorkspace, newId, savePlace, saveWorkspace, settleWorkspace, type HistoryEntry } from './store';
+import { applyTheme, DOWNLOAD, loadTheme, onSystemTheme, resolveTheme, saveTheme, themeColor, THEMES, type ThemeChoice } from './themes';
 import type { Diagnostic, Environment, FailureEvent, Place, Result, RunOutput, Settings, SideId, Workspace } from './types';
-import { Dialog, Icon, IconButton, Menu, Segmented } from './ui';
+import { Dialog, Icon, IconButton, Logo, Menu, Segmented } from './ui';
 
 declare global {
   interface Window {
-    hiyuDesktop?: { platform: string; setTheme: (theme: 'light' | 'dark') => void };
+    hiyuDesktop?: { platform: string; setColors: (background: string, symbols: string) => void };
   }
 }
 
@@ -32,27 +33,39 @@ const testRequest = (w: Workspace) => ({
   settings: w.settings,
 });
 const NONE: Diagnostic[] = [];
+const MOD = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
 function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(loadTheme);
-  const [system, setSystem] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
-  useEffect(() => {
-    const q = matchMedia('(prefers-color-scheme: dark)');
-    const on = () => setSystem(q.matches);
-    q.addEventListener('change', on);
-    return () => q.removeEventListener('change', on);
-  }, []);
-  const dark = choice === 'system' ? system : choice === 'dark';
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    window.hiyuDesktop?.setTheme(dark ? 'dark' : 'light');
-  }, [dark]);
-  const cycle = () => {
-    const next = ({ system: 'light', light: 'dark', dark: 'system' } as const)[choice];
-    saveTheme(next);
-    setChoice(next);
+  const [id, setId] = useState(() => resolveTheme(choice));
+  // The page is repainted before React updates, so the editors read the new colors.
+  const show = (c: ThemeChoice) => {
+    applyTheme(c);
+    setId(resolveTheme(c));
   };
-  return { choice, dark, cycle };
+  useEffect(() => (choice === 'system' ? onSystemTheme(() => show('system')) : undefined), [choice]);
+  useEffect(() => window.hiyuDesktop?.setColors(themeColor('bg'), themeColor('text')), [id]);
+  const choose = (c: ThemeChoice) => {
+    saveTheme(c);
+    setChoice(c);
+    show(c);
+  };
+  return { choice, id, choose };
+}
+
+function ThemeMenu({ choice, onChange }: { choice: ThemeChoice; onChange: (c: ThemeChoice) => void }) {
+  return (
+    <Menu label="Theme" icon="palette" compact>
+      {() => (
+        <div className="themes">
+          {THEMES.map((t) => (
+            <button key={t.id} type="button" aria-pressed={choice === t.id} onClick={() => onChange(t.id)}><i className="theme-chip" data-theme={t.id} aria-hidden="true"><b /><b /></i>{t.name}</button>
+          ))}
+          <button type="button" aria-pressed={choice === 'system'} onClick={() => onChange('system')}><i className="theme-chip split" aria-hidden="true"><span data-theme="daylight"><b /></span><span data-theme="midnight"><b /></span></i>Same as device</button>
+        </div>
+      )}
+    </Menu>
+  );
 }
 
 /** Newest first; C++98 and C99 belong to the last century. */
@@ -142,6 +155,7 @@ function PlaceMenu({ place, disabled, onChange, onLanguages }: { place: Place; d
               close();
             }}><strong>{name}{place === id && <Icon name="check" size={13} />}</strong><span>{about}</span></button>
           ))}
+          {HOSTED && <a className="menu-item" href={DOWNLOAD}><strong>Run on your own computer</strong><span>Get the Windows app. It can also use the languages you have installed, for steadier numbers and longer tests.</span></a>}
           <button type="button" className="menu-item quiet" onClick={() => {
             onLanguages();
             close();
@@ -214,9 +228,17 @@ function OutputView({ output, result }: { output: Output; result: Result | null 
   );
 }
 
+/** The home page links to examples as /app/?example=name. The address is cleaned so a reload keeps later edits. */
+function openWorkspace() {
+  const saved = loadWorkspace();
+  const example = EXAMPLES.find((e) => e.id === new URLSearchParams(location.search).get('example'));
+  if (location.search) window.history.replaceState(null, '', location.pathname);
+  return example ? { workspace: applyExample(saved.workspace, example), fresh: false } : saved;
+}
+
 export function App() {
   const theme = useTheme();
-  const [initial] = useState(loadWorkspace);
+  const [initial] = useState(openWorkspace);
   const [workspace, setWorkspace] = useState<Workspace>(initial.workspace);
   const [place, setPlace] = useState<Place>(loadPlace);
   const [env, setEnv] = useState<Environment | null>(null);
@@ -391,7 +413,7 @@ export function App() {
   return (
     <div className={`app${window.hiyuDesktop ? ` desktop ${window.hiyuDesktop.platform}` : ''}`}>
       <header className="topbar">
-        <h1><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect className="a" x="1" y="5" width="22" height="6" rx="1.5" /><rect className="b" x="1" y="13" width="9" height="6" rx="1.5" /></svg>Hiyu</h1>
+        <h1>{window.hiyuDesktop ? <span className="brand"><Logo />Hiyu</span> : <a className="brand" href="/" title="Hiyu home page"><Logo />Hiyu</a>}</h1>
         <Menu label="Examples" wide>
           {(close) => EXAMPLES.map((e) => {
             const missing = [e.a, e.b].map((x) => env?.languages.find((l) => l.id === x.language)).find((l) => l && !l.toolchains.length);
@@ -444,18 +466,19 @@ export function App() {
           { value: 'thorough', label: 'Thorough', title: 'Up to 40 rounds' },
         ]} />
         <Menu label="Test settings" icon="gear" compact>{() => <SettingsPanel place={place} settings={workspace.settings} onChange={(p) => setWorkspace((w) => ({ ...w, settings: { ...w.settings, ...p } }))} />}</Menu>
-        <IconButton icon={{ system: 'auto', light: 'sun', dark: 'moon' }[theme.choice]} label={`Theme: ${{ system: 'same as system', light: 'light', dark: 'dark' }[theme.choice]}`} onClick={theme.cycle} />
+        <ThemeMenu choice={theme.choice} onChange={theme.choose} />
         {running
           ? <button type="button" className="primary stop" onClick={stop}><Icon name="stop" size={14} />Stop</button>
-          : <button type="button" className="primary" onClick={test} disabled={!ready} title="Ctrl+Enter"><Icon name="play" size={14} />Test</button>}
+          : <button type="button" className="primary" onClick={test} disabled={!ready} title="Ctrl+Enter"><Icon name="play" size={14} />Test<kbd>{MOD} Enter</kbd></button>}
+        {live && <div className="lanes" aria-hidden="true"><i className="a" /><i className="b" /></div>}
       </header>
 
       {fatal && <div className="banner" role="alert"><Icon name="warn" />{fatal}<button type="button" className="text-button outlined" onClick={connect}>Try again</button></div>}
 
-      <main className="work" ref={work} style={{ '--dock': `${dock * 100}%` } as React.CSSProperties}>
+      <main className={big ? 'work big' : 'work'} ref={work} style={{ '--dock': `${dock * 100}%` } as React.CSSProperties}>
         <div className="panes" ref={panes} style={{ '--split': `${split * 100}%` } as React.CSSProperties}>
           {(['a', 'b'] as const).map((s) => (
-            <Pane key={s} side={s} state={workspace[s]} env={env} diagnostics={marks[s]} dark={theme.dark} busy={Boolean(running)} reveal={reveal?.side === s ? reveal.at : null}
+            <Pane key={s} side={s} state={workspace[s]} env={env} diagnostics={marks[s]} theme={theme.id} busy={Boolean(running)} reveal={reveal?.side === s ? reveal.at : null}
               onChange={(v) => setWorkspace((w) => ({ ...w, [s]: v }))} onRun={() => run(s)} onNotice={setNotice} />
           ))}
           <div className={big ? 'divider away' : 'divider'} onPointerDown={drag('x', panes, setSplit)} onDoubleClick={() => setSplit(0.5)}>
@@ -485,7 +508,12 @@ export function App() {
             {tab === 'results' && (live ? <Progress live={live} />
               : outcome?.kind === 'result' ? <Results key={outcome.result.id} result={outcome.result} stale={outcome.key !== key} />
               : outcome?.kind === 'failure' ? <FailureView failure={outcome.failure} onGo={go} />
-              : <p className="empty">Press Test to check that both programs print the same answers and measure how they compare.</p>)}
+              : <div className="waiting">
+                  <div className="waiting-lanes" aria-hidden="true"><i className="a" /><i className="b" /></div>
+                  <h3>Nothing measured yet</h3>
+                  <p>Test checks that both programs print the same answers, then times them in turns and shows how they compare.</p>
+                  <button type="button" className="primary" onClick={test} disabled={!ready}><Icon name="play" size={14} />Test</button>
+                </div>)}
           </div>
         </section>
       </main>

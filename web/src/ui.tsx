@@ -21,6 +21,7 @@ const PATHS: Record<string, string> = {
   check: 'M3.5 8.5l3 3 6-7',
   warn: 'M8 2.5l6 11H2zM8 7v3M8 11.8v.1',
   info: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M8 7.5v3.5M8 5v.1',
+  palette: 'M8 2.5a5.5 5.5 0 1 0 0 11c1 0 1.3-.7 1-1.4-.5-1 .1-1.9 1.1-1.9h1.4c1.3 0 2-.9 2-2.3C13.5 4.8 11 2.5 8 2.5M5.2 8.300v.1M6.5 5.500v.1M9.6 5.500v.1',
   replay: 'M3 8a5 5 0 1 0 1.7-3.7M3 2.5v3h3',
 };
 
@@ -31,6 +32,11 @@ export function Icon({ name, size = 16 }: { name: string; size?: number }) {
       <path d={PATHS[name]} />
     </svg>
   );
+}
+
+/** Two lanes: the long bar took longer. */
+export function Logo() {
+  return <svg className="logo" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect className="a" x="1" y="4.5" width="22" height="6.5" rx="1.8" /><rect className="b" x="1" y="13" width="9.5" height="6.5" rx="1.8" /></svg>;
 }
 
 export function IconButton({ icon, label, onClick, disabled }: { icon: string; label: string; onClick: () => void; disabled?: boolean }) {

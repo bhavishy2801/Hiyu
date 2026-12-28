@@ -10,6 +10,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
@@ -25,7 +26,8 @@ export async function serveStatic(request) {
   } catch {
     return new Response('Bad request', { status: 400 });
   }
-  const file = path.join(root, name === '/' ? 'index.html' : name);
+  if (name === '/app') return new Response(null, { status: 308, headers: { location: `/app/${new URL(request.url).search}` } });
+  const file = path.join(root, name.endsWith('/') ? `${name}index.html` : name);
   if (!file.startsWith(root + path.sep)) return new Response('Not found', { status: 404 });
   try {
     const body = await readFile(file);
@@ -38,7 +40,7 @@ export async function serveStatic(request) {
       },
     });
   } catch {
-    if (name === '/') return new Response('The interface has not been built yet. Run "npm run build" first.', { status: 503 });
+    if (name === '/' || name === '/app/') return new Response('The interface has not been built yet. Run "npm run build" first.', { status: 503 });
     return new Response('Not found', { status: 404 });
   }
 }
