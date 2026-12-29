@@ -1,5 +1,5 @@
 // Expands an input template such as "{{n}}\n{{ints n 1 1000}}" for a given n.
-// Same template and n always give the same input, so results can be repeated.
+// Same template, n and seed always give the same input, so results can be repeated.
 import { rng } from './stats.js';
 
 const MAX_BYTES = 64 * 1024 * 1024;
@@ -16,8 +16,9 @@ function number(expr, n) {
   return m[3] === '+' ? x + y : m[3] === '-' ? x - y : m[3] === '*' ? x * y : x / y;
 }
 
-export function expandTemplate(template, n) {
-  const rand = rng(0x9e3779b9 ^ n);
+/** @param seed gives other random values for the same n */
+export function expandTemplate(template, n, seed = 0) {
+  const rand = rng(0x9e3779b9 ^ n ^ Math.imul(seed, 0x85ebca6b));
   const between = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
   const count = (expr) => {
     const c = Math.floor(number(expr, n));

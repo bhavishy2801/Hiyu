@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { preload } from './preload.js';
+import { runHunt, runRank } from '../lab.js';
 import { languageById } from '../languages.js';
 import { Failure, runSingle, runTest } from '../session.js';
 import { useToolchains } from '../toolchains.js';
@@ -111,7 +112,7 @@ function locate(language, toolchain) {
 export async function main(request) {
   // The service drops a connection that is silent for a minute, which a slow build can be.
   setInterval(() => process.stdout.write('{"type":"alive"}\n'), 8000).unref();
-  const work = request.kind === 'run' ? [request.side] : [request.a, request.b];
+  const work = request.kind === 'run' ? [request.side] : request.kind === 'rank' ? request.variants : [request.a, request.b];
   let stage = 'setup';
   try {
     const found = new Map();
@@ -121,7 +122,9 @@ export async function main(request) {
       found.set(s.language, list);
     }
     useToolchains([...languageById.values()].map((l) => ({ id: l.id, toolchains: found.get(l.id) ?? [] })));
-    await preload(work.filter((s) => s.language !== 'bash').map((s) => {
+    // Several builds often share one compiler; it only needs loading once.
+    const distinct = work.filter((s, i) => work.findIndex((x) => x.toolchain === s.toolchain && x.language === s.language) === i);
+    await preload(distinct.filter((s) => s.language !== 'bash').map((s) => {
       const dir = folder(s.spec.path.replace(/-c$/, ''));
       const also = { scala: 'openjdk-jdk-', groovy: 'openjdk-jdk-', elixir: path.basename(dir).replace(/^elixir-[\d.]+-/, '') }[s.language];
       return { language: s.language, dirs: also ? [dir, newest(also)] : [dir] };
@@ -130,7 +133,7 @@ export async function main(request) {
     if (request.cloud) request.cloud.deadlineMs -= performance.now();
     stage = 'run';
     if (request.kind === 'run') emit({ type: 'output', ...(await runSingle(request)) });
-    else emit({ type: 'result', result: await runTest(request, emit) });
+    else emit({ type: 'result', result: await { hunt: runHunt, rank: runRank, test: runTest }[request.kind](request, emit) });
   } catch (e) {
     if (e instanceof Failure) emit({ type: 'failure', kind: e.kind, message: e.message, detail: e.detail });
     else emit({ type: 'failure', kind: 'internal', message: stage === 'setup' ? `Preparing the cloud machine failed: ${e.message}` : e.message, detail: {} });

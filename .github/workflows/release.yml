@@ -22,7 +22,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run dist -- --publish never
       # The timing tests need a quiet computer, which this is not.
-      - run: node --test test/pure.test.js test/cloud.test.js test/server.test.js
+      - run: node --test test/pure.test.js test/share.test.js test/cloud.test.js test/server.test.js
       - name: Publish the release
         shell: bash
         env:

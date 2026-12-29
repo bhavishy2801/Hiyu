@@ -8,6 +8,13 @@ const sig = (v: number, digits = 3) => {
 
 export const ms = (v: number) => (v >= 999.5 ? `${sig(v / 1000)} s` : `${sig(v)} ms`);
 
+/** For estimates, which can be far longer than anything measured. */
+export function duration(v: number) {
+  if (v < 120_000) return ms(v);
+  for (const [size, name] of [[31_557_600_000, 'years'], [86_400_000, 'days'], [3_600_000, 'hours']] as const) if (v >= size * 1.5) return `${v / size >= 1e6 ? (v / size).toExponential(1).replace('e+', ' × 10^') : count(Number((v / size).toPrecision(3)))} ${name}`;
+  return `${sig(v / 60_000)} minutes`;
+}
+
 export function bytes(v: number) {
   if (v < 1024) return `${Math.round(v)} B`;
   const units = ['KB', 'MB', 'GB', 'TB'];

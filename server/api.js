@@ -1,5 +1,6 @@
 // The API, written against the standard Request/Response pair so that the web server and the
 // desktop app's private protocol share it unchanged.
+import { runHunt, runRank } from '../engine/lab.js';
 import { Failure, runSingle, runTest } from '../engine/session.js';
 import { getToolchains, readConfig, saveConfig, systemInfo } from '../engine/toolchains.js';
 
@@ -28,7 +29,7 @@ export function createApi({ log = console.error } = {}) {
     }
   }
 
-  function streamTest(body) {
+  const streamed = (work) => (body) => {
     return exclusive(body.id, (controller, release) => {
       const encoder = new TextEncoder();
       let closed = false;
@@ -37,7 +38,7 @@ export function createApi({ log = console.error } = {}) {
           const emit = (event) => {
             if (!closed) out.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
           };
-          runTest(body, emit, controller.signal)
+          work(body, emit, controller.signal)
             .then(
               (result) => emit({ type: 'result', result }),
               (e) => {
@@ -64,7 +65,7 @@ export function createApi({ log = console.error } = {}) {
       });
       return new Response(stream, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' } });
     });
-  }
+  };
 
   function single(body) {
     return exclusive(body.id, async (controller, release) => {
@@ -93,7 +94,9 @@ export function createApi({ log = console.error } = {}) {
       }
       return json(await environment(true));
     },
-    'POST /api/test': streamTest,
+    'POST /api/test': streamed(runTest),
+    'POST /api/hunt': streamed(runHunt),
+    'POST /api/rank': streamed(runRank),
     'POST /api/run': single,
     'POST /api/cancel': (body) => {
       const hit = active && active.id === body.id;

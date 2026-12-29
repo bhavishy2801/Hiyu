@@ -15,7 +15,7 @@ const MB = 1024 * 1024;
 const COMPILE_LIMITS = { timeoutMs: 90_000, memoryBytes: 0, outputBytes: 8 * MB };
 const OUTPUT_LIMIT = 64 * MB;
 /** A cloud machine is borrowed for a limited time and is smaller than most computers. */
-const CLOUD = { timeoutMs: 20_000, elapsedMs: 25_000, coldStartMs: 30_000, memoryMB: 1200, outputBytes: 16 * MB, returnBytes: 64 * 1024 };
+export const CLOUD = { timeoutMs: 20_000, elapsedMs: 25_000, coldStartMs: 30_000, memoryMB: 1200, outputBytes: 16 * MB, returnBytes: 64 * 1024 };
 const STARTUP_ROUNDS = 9;
 
 export const EFFORT = {
@@ -41,7 +41,7 @@ export function splitFlags(text) {
   return flags;
 }
 
-async function resolveSide(input, side) {
+export async function resolveSide(input, side) {
   const who = side === 'a' ? 'reference' : 'candidate';
   const language = languageById.get(input?.language);
   if (!language) throw new Failure('setup', `Choose a language for the ${who}.`, { side });
@@ -57,7 +57,7 @@ async function resolveSide(input, side) {
   return { side, language, toolchain, standard: standard.value, mode: mode.value, flags: splitFlags(input.flags), code: input.code, labels: { standard: standard.label, mode: mode.label } };
 }
 
-const describe = (s) => ({
+export const describe = (s) => ({
   language: s.language.id,
   languageLabel: s.language.label,
   toolchain: s.toolchain.name,
@@ -66,9 +66,9 @@ const describe = (s) => ({
   flags: s.flags.join(' '),
 });
 
-const clamp = (v, lo, hi, fallback) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : fallback);
+export const clamp = (v, lo, hi, fallback) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : fallback);
 
-function resolveLimits(settings, cloud) {
+export function resolveLimits(settings, cloud) {
   return {
     // In the cloud the chosen limit counts processor time; elapsed time includes waiting for a turn.
     timeoutMs: cloud ? CLOUD.elapsedMs : settings.timeoutMs,
@@ -78,7 +78,7 @@ function resolveLimits(settings, cloud) {
   };
 }
 
-function resolveSettings(s = {}) {
+export function resolveSettings(s = {}) {
   return {
     effort: Object.hasOwn(EFFORT, s.effort) ? s.effort : 'standard',
     timeoutMs: clamp(s.timeoutSeconds, 1, 120, 10) * 1000,
@@ -87,11 +87,11 @@ function resolveSettings(s = {}) {
   };
 }
 
-function resolveInputs(request) {
+export function resolveInputs(request) {
   const cases = Array.isArray(request.cases) ? request.cases : [];
   if (cases.length > 50) throw new Failure('setup', 'Use at most 50 inputs in one test.');
-  const list = cases.map((c, i) => ({ name: String(c?.name || `Input ${i + 1}`).slice(0, 80), text: String(c?.stdin ?? '') }));
-  if (!list.length) list.push({ name: 'No input', text: '' });
+  const list = cases.map((c, i) => ({ name: String(c?.name || `Input ${i + 1}`).slice(0, 80), text: String(c?.stdin ?? ''), expected: String(c?.expected ?? '') }));
+  if (!list.length) list.push({ name: 'No input', text: '', expected: '' });
 
   const sizes = [];
   if (request.scaling?.enabled) {
@@ -140,6 +140,9 @@ async function head(file, bytes) {
 
 const hidePaths = (text, dir) => text.replaceAll(dir + path.sep, '').replaceAll(dir.replaceAll('\\', '/') + '/', '').replaceAll(dir, '.').replace(/\r\n/g, '\n').trim();
 
+/** The start of an output file, without the temporary folder's name. */
+export const outputHead = async (file, bytes, dir) => (dir ? hidePaths(await head(file, bytes), dir) : head(file, bytes));
+
 /** Turn compiler or traceback text into editor markers. */
 export function parseDiagnostics(text) {
   const out = [];
@@ -177,7 +180,7 @@ async function sizeOf(target) {
   return parts.reduce((a, b) => a + (b ?? 0), 0);
 }
 
-async function build(side, dir, code, signal) {
+export async function build(side, dir, code, signal) {
   await mkdir(dir, { recursive: true });
   const plan = side.language.build({ dir, code, toolchain: side.toolchain, standard: side.standard, mode: side.mode, flags: side.flags });
   await writeFile(plan.file, code);
@@ -232,7 +235,7 @@ function explain(report, limits) {
   return null;
 }
 
-async function runProgram(program, input, limits, signal, tag = 'run') {
+export async function runProgram(program, input, limits, signal, tag = 'run') {
   const stdout = path.join(program.dir, `.${tag}-out`);
   const stderr = path.join(program.dir, `.${tag}-err`);
   const env = program.run.cmd.startsWith(program.dir) ? { ...program.env, HIYU_STACK_MB: '256' } : program.env;
@@ -265,7 +268,7 @@ async function sweep(parent) {
 }
 let swept;
 
-async function workspace(fn) {
+export async function workspace(fn) {
   const parent = path.join(os.tmpdir(), 'hiyu');
   swept ??= sweep(parent);
   const root = path.join(parent, randomUUID());
@@ -385,6 +388,14 @@ export async function runTest(request, emit, signal) {
       const ra = await runOrFail(pa, input, limits, signal);
       const rb = await runOrFail(pb, input, limits, signal);
       const [ta, tb] = await Promise.all([readFile(ra.stdout, 'utf8'), readFile(rb.stdout, 'utf8')]);
+      if (input.expected?.trim()) {
+        const checks = [ta, tb].map((t) => compareOutputs(input.expected, t, settings.compare));
+        const wrong = ['a', 'b'].filter((_, k) => !checks[k].equal);
+        if (wrong.length) {
+          const who = wrong.length === 2 ? 'Both programs print' : `The ${wrong[0] === 'a' ? 'reference' : 'candidate'} prints`;
+          throw new Failure('wrong', `${who} a wrong answer on “${input.name}”.`, { input: input.name, stdin: input.text.slice(0, 2000), wrong, diff: checks[wrong[0] === 'a' ? 0 : 1].diff, passed: i, total: inputs.length });
+        }
+      }
       const verdict = compareOutputs(ta, tb, settings.compare);
       if (!verdict.equal) {
         throw new Failure('mismatch', `The outputs differ on “${input.name}”.`, {
@@ -508,6 +519,7 @@ export async function runTest(request, emit, signal) {
       sides: { a: describe(a), b: describe(b) },
       outputs: cases.map((c, i) => ({ name: c.name, ...outputs.get(i) })),
       checked: inputs.length,
+      expected: cases.filter((c) => c.expected.trim()).length,
       ...result,
     };
   });

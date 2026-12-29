@@ -20,6 +20,7 @@
       <a class="brand" href="/" aria-label="Hiyu home"><svg class="logo" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect class="a" x="1" y="4.5" width="22" height="6.5" rx="1.8" /><rect class="b" x="1" y="13" width="9.5" height="6.5" rx="1.8" /></svg>Hiyu</a>
       <nav aria-label="Main">
         <a href="#how">How it works</a>
+        <a href="#tools">Tools</a>
         <a href="#languages">Languages</a>
         <a href="#download">Download</a>
         <a href="https://github.com/bhavishy2801/Hiyu">GitHub</a>
@@ -94,6 +95,40 @@
           <div class="figure"><div class="ranges" role="img"></div><p class="caption">Speedup of the five built-in examples, with 95% intervals.</p></div>
         </article>
         <p class="more">You also get memory, compile time, program size, code complexity and how the time grows with the input, plus one overall score that you can weight yourself.</p>
+      </section>
+
+      <section class="how tools" id="tools">
+        <h2>Then dig deeper</h2>
+        <article>
+          <div>
+            <h3>Find the input that breaks it</h3>
+            <p>Your fast version passed the test you gave it. Hiyu can feed both programs hundreds of small random inputs until they disagree, then look for an even smaller one you can check by hand.</p>
+            <p><a href="/app/?example=bug">Try it on a program with a hidden bug</a></p>
+          </div>
+          <div class="figure">
+            <table class="answers">
+              <caption>Largest sum of consecutive numbers. The fast version forgot that every number can be negative.</caption>
+              <thead><tr><th scope="col">Input</th><th scope="col"><i class="dot a"></i>Reference</th><th scope="col"><i class="dot b"></i>Candidate</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">2,000 numbers</th><td>same answer</td><td>same answer</td></tr>
+                <tr class="differs"><th scope="row">just −7</th><td><mark>-</mark>7</td><td><mark>0</mark></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+        <article>
+          <div>
+            <h3>Rank every build</h3>
+            <p>Is O3 worth it? Would a newer Python help? Hiyu builds one program several ways, checks that each build still prints the same, and puts them in order.</p>
+          </div>
+          <div class="figure"><div class="builds"><div class="build"><span>O3</span><div><i style="width:4.7%"></i></div><strong>43 ms</strong></div><div class="build"><span>Ofast</span><div><i style="width:4.7%"></i></div><strong>43 ms</strong></div><div class="build"><span>O2</span><div><i style="width:7.8%"></i></div><strong>70 ms</strong></div><div class="build"><span>O1</span><div><i style="width:9.2%"></i></div><strong>84 ms</strong></div><div class="build"><span>Os</span><div><i style="width:13.7%"></i></div><strong>124 ms</strong></div><div class="build"><span>O0</span><div><i style="width:100.0%"></i></div><strong>908 ms</strong></div></div><p class="caption">The same matrix multiplication at six optimization levels of GCC 13.2. Processor time in the cloud, 29 December 2026.</p></div>
+        </article>
+        <ul class="also">
+          <li><h3>Share by link</h3><p>Code, inputs and settings all fit inside the link. Nothing is uploaded, and no account is needed.</p></li>
+          <li><h3>See further ahead</h3><p>Estimate the time for a million items from the growth measured on a few thousand.</p></li>
+          <li><h3>Check a known answer</h3><p>Two programs can agree and both be wrong. Add the expected output to catch that.</p></li>
+          <li><h3>Keep your hands on the keys</h3><p>Ctrl K opens every command. You can also view the code changes, or save the verdict as a picture.</p></li>
+        </ul>
       </section>
 
       <section class="languages" id="languages">

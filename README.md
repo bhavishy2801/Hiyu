@@ -36,6 +36,28 @@ Time, memory, compile time, program size, code complexity, and how the time grow
   <img src="docs/scorecard-dark.webp" alt="The scorecard: every measure for both programs, an overall score with sliders, remarks, and a chart of time against input size." />
 </picture>
 
+### It finds the input that breaks your code
+
+**Find a mismatch** runs both programs on small random inputs until they disagree or one of them crashes, then looks for an even smaller input that shows the problem. One click adds it to your tests.
+
+<img src="docs/hunt.webp" alt="Hiyu found that for the input 1, -7 the reference prints -7 and the candidate prints 0." />
+
+### It ranks compilers, versions and flags
+
+**Rank builds** compiles one program with several optimization levels, compiler versions or language standards, checks that every build prints the same, and times them in turns.
+
+<img src="docs/rank.webp" alt="A table of builds of one C++ program, sorted by processor time, with memory, size and compile time." />
+
+### And more
+
+- **Expected answers.** Two programs can agree and both be wrong. Give an input its known answer to catch that.
+- **Estimates.** After a test with growing inputs, enter any size to see how long each program should take, and where one overtakes the other.
+- **Generated inputs.** Write a template such as `{{n}}` and `{{ints n 1 1000}}` instead of pasting numbers.
+- **Share links.** The whole comparison fits inside the link. Nothing is uploaded, and opening one never overwrites your own work.
+- **Pictures.** Save the verdict as an image for a post or a chat.
+- **Code changes.** See both programs with their differences marked.
+- **Commands.** <kbd>Ctrl</kbd> <kbd>K</kbd> opens every action, <kbd>Ctrl</kbd> <kbd>Enter</kbd> starts the test.
+
 ### Real results from the built-in examples
 
 | Example | Reference | Candidate | Reference time | Candidate time | Speedup | 95% interval |
@@ -138,6 +160,7 @@ Choose under **Cloud** in the top bar.
 - Your code and inputs leave your computer. Do not send anything secret.
 - A test can use about 70 seconds, and each run at most 20 seconds of processor time and 1200 MB.
 - The machines are shared and often busy, so elapsed time says little. The cloud compares **processor time**: the work a program does, without the time it waits for its turn. For programs that use several threads or wait on purpose, compare on your own computer.
+- A search for a mismatch lasts at most 40 seconds, and a ranking takes at most 8 builds. When time runs short, the last builds are left out and marked.
 - It depends on a service that Hiyu does not control. If Wandbox is down or changes, the cloud stops working until it is back or `engine/cloud/` is adapted.
 - A language that nobody used recently loads slowly, up to a minute. Hiyu then tries once more by itself.
 - Groovy starts so slowly there that single programs run, but a full comparison often runs out of time.
@@ -174,13 +197,13 @@ npm start
 
 **Website.** `vercel.json` holds everything Vercel needs: import the repository and deploy. The hosted site is only static files, and visitors' browsers send tests straight to the cloud. For another static host, run `npm run build:hosted` and upload `web/dist`.
 
-**Windows release.** Set the version in `package.json`, commit, and push a matching tag such as `v1.2.0`. GitHub Actions then builds the installer, runs the quick tests and publishes the release that the download links point to.
+**Windows release.** Set the version with `npm version 1.3.1 --no-git-tag-version`, commit, and push a matching tag such as `v1.3.1`. GitHub Actions then builds the installer, runs the quick tests and publishes the release that the download links point to.
 
 ### Layout
 
 | Folder | Contents |
 |---|---|
-| `engine/` | Toolchain detection, building, measuring, statistics |
+| `engine/` | Toolchain detection, building, measuring, statistics; `lab.js` holds the mismatch search and the build ranking |
 | `engine/cloud/` | Cloud client, compiler catalogue, and the entry point that runs in the cloud |
 | `native/` | `runner.c`, the small helper that runs one program and reports its cost |
 | `server/` | API and website server |

@@ -98,6 +98,14 @@ main > section { padding: 0 var(--edge); }
 .range-axis { display: block; position: relative; margin: 0 92px 0 164px; min-height: 24px; font-size: 15px; color: var(--muted); }
 .range-axis span { position: absolute; transform: translateX(-50%); }
 
+.builds { display: grid; gap: 6px; }
+.build { display: grid; grid-template-columns: 62px minmax(0, 1fr) 82px; gap: 16px; align-items: center; min-height: 36px; }
+.build div { height: 22px; border-radius: 6px; background: var(--surface); }
+.build i { display: block; height: 100%; min-width: 4px; border-radius: 6px; background: var(--b); }
+.build strong { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.also { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 3.4vw, 52px) clamp(32px, 7vw, 120px); padding: clamp(36px, 4.5vw, 64px) 0 0; border-top: 1px solid var(--rule); }
+.also p { margin-top: 8px; max-width: 46ch; }
+
 .languages h2 { margin-bottom: clamp(28px, 4vw, 56px); }
 .language-names { display: flex; flex-wrap: wrap; gap: 0 clamp(16px, 2vw, 32px); }
 .language-names button { padding: 0; font-size: clamp(27px, 3.8vw, 58px); line-height: 1.24; font-stretch: 78%; font-weight: 600; letter-spacing: -0.02em; color: color-mix(in srgb, var(--text) 62%, var(--bg)); text-decoration: underline transparent 4px; text-underline-offset: 6px; }
@@ -135,7 +143,7 @@ footer span:last-child { margin-left: auto; }
   .nav .button { margin-left: auto; }
   .actions, .actions .button { width: 100%; }
   .slowed { flex-basis: 100%; }
-  .how article { grid-template-columns: minmax(0, 1fr); }
+  .how article, .also { grid-template-columns: minmax(0, 1fr); }
   .answers th, .answers td { padding-inline: 8px; }
   .range { grid-template-columns: 116px minmax(0, 1fr) 58px; gap: 10px; font-size: 16px; }
   .range-axis { margin: 0 68px 0 126px; }

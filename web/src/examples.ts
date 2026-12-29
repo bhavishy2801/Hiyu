@@ -9,6 +9,7 @@ export type Example = {
   /** With size, stdin is a template expanded for that n. */
   cases: { name: string; stdin: string; size?: number }[];
   scaling?: { template: string; sizes: string };
+  hunt: { template: string; min: number; max: number };
 };
 
 const PAIRS_READ = `#include <iostream>
@@ -103,6 +104,7 @@ export const EXAMPLES: Example[] = [
     },
     cases: [{ name: '20,000 numbers', stdin: '{{n}} 100000\n{{ints n 1 100000}}\n', size: 20000 }],
     scaling: { template: '{{n}} 100000\n{{ints n 1 100000}}\n', sizes: '4000, 8000, 16000, 32000' },
+    hunt: { template: '{{n}} 10\n{{ints n 1 9}}\n', min: 1, max: 40 },
   },
   {
     id: 'matrix',
@@ -126,6 +128,7 @@ export const EXAMPLES: Example[] = [
 `),
     },
     cases: [{ name: '400 × 400', stdin: '400\n' }],
+    hunt: { template: '{{n}}\n', min: 1, max: 50 },
   },
   {
     id: 'primes',
@@ -163,6 +166,7 @@ print(sum(sieve))
     },
     cases: [{ name: 'Up to 60,000', stdin: '60000\n' }],
     scaling: { template: '{{n}}\n', sizes: '20000, 40000, 80000, 160000' },
+    hunt: { template: '{{n}}\n', min: 2, max: 500 },
   },
   {
     id: 'collatz',
@@ -185,6 +189,7 @@ print(start, best)
     },
     b: { language: 'cpp', code: COLLATZ_CPP },
     cases: [{ name: 'Below 30,000', stdin: '30000\n' }],
+    hunt: { template: '{{n}}\n', min: 3, max: 500 },
   },
   {
     id: 'unique',
@@ -210,5 +215,42 @@ console.log(new Set(values).size);
     },
     cases: [{ name: '30,000 numbers', stdin: '{{ints n 1 1000000}}\n', size: 30000 }],
     scaling: { template: '{{ints n 1 1000000}}\n', sizes: '5000, 10000, 20000, 40000' },
+    hunt: { template: '{{ints n 1 20}}\n', min: 1, max: 40 },
+  },
+  {
+    id: 'bug',
+    name: 'Largest sum: a fast version with a hidden bug',
+    about: 'Python. It passes the given input. Find a mismatch shows where it fails.',
+    a: {
+      language: 'python',
+      code: `# Largest sum of consecutive numbers, trying every start.
+n = int(input())
+a = list(map(int, input().split()))
+
+best = a[0]
+for i in range(n):
+    total = 0
+    for j in range(i, n):
+        total += a[j]
+        best = max(best, total)
+print(best)
+`,
+    },
+    b: {
+      language: 'python',
+      code: `# The same in one pass. Can you spot the mistake?
+n = int(input())
+a = list(map(int, input().split()))
+
+best = total = 0
+for x in a:
+    total = max(0, total + x)
+    best = max(best, total)
+print(best)
+`,
+    },
+    cases: [{ name: '2,000 numbers', stdin: '{{n}}\n{{ints n -1000 1000}}\n', size: 2000 }],
+    scaling: { template: '{{n}}\n{{ints n -1000 1000}}\n', sizes: '500, 1000, 2000, 4000' },
+    hunt: { template: '{{n}}\n{{ints n -10 10}}\n', min: 1, max: 20 },
   },
 ];

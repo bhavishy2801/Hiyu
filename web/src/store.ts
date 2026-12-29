@@ -32,7 +32,7 @@ export function settle(draft: Draft, language: string, env: Environment): Draft 
   const use = t ?? known[0];
   if (!use) return { ...draft, toolchain: '' };
   const standard = use.standards.some((s) => s.value === draft.standard) && (t || draft.standard) ? draft.standard : use.defaultStandard;
-  const mode = t && use.modes.some((m) => m.value === draft.mode) ? draft.mode : use.defaultMode;
+  const mode = (t || draft.mode) && use.modes.some((m) => m.value === draft.mode) ? draft.mode : use.defaultMode;
   return { ...draft, toolchain: use.id, standard, mode };
 }
 
@@ -50,27 +50,34 @@ export function applyExample(w: Workspace, e: Example): Workspace {
     ...w,
     a: put(w.a, e.a),
     b: put(w.b, e.b),
-    cases: e.cases.map((c) => ({ id: newId(), name: c.name, stdin: c.size ? expandTemplate(c.stdin, c.size) : c.stdin })),
+    cases: e.cases.map((c) => ({ id: newId(), name: c.name, stdin: c.size ? expandTemplate(c.stdin, c.size) : c.stdin, ...(c.size ? { gen: { template: c.stdin, n: c.size, seed: 0 } } : {}) })),
     scaling: e.scaling ? { enabled: true, ...e.scaling } : { ...w.scaling, enabled: false },
+    hunt: { ...w.hunt, ...e.hunt },
   };
 }
 
-const BLANK: Workspace = {
+export const BLANK: Workspace = {
   a: { language: 'cpp', drafts: {} },
   b: { language: 'cpp', drafts: {} },
   cases: [{ id: 'first', name: 'Input 1', stdin: '' }],
   scaling: { enabled: false, template: '{{n}}\n{{ints n 1 1000}}\n', sizes: '1000, 2000, 4000, 8000' },
+  hunt: { template: '{{n}}\n{{ints n -10 10}}\n', min: 1, max: 30, seconds: 20 },
   settings: { effort: 'standard', timeoutSeconds: 10, memoryMB: 2048, compare: 'lines', tolerance: 1e-6 },
 };
 
 export function loadWorkspace(): { workspace: Workspace; fresh: boolean } {
   const saved = read<Workspace>('hiyu.workspace');
   if (saved?.a?.drafts && saved.b?.drafts && Array.isArray(saved.cases) && saved.cases.length) {
-    return { workspace: { ...BLANK, ...saved, scaling: { ...BLANK.scaling, ...saved.scaling }, settings: { ...BLANK.settings, ...saved.settings } }, fresh: false };
+    return { workspace: { ...BLANK, ...saved, scaling: { ...BLANK.scaling, ...saved.scaling }, hunt: { ...BLANK.hunt, ...saved.hunt }, settings: { ...BLANK.settings, ...saved.settings } }, fresh: false };
   }
   return { workspace: applyExample(BLANK, EXAMPLES[0]), fresh: true };
 }
 export const saveWorkspace = (w: Workspace) => write('hiyu.workspace', w);
+
+/** Opening a shared link replaces what is on screen, so the visitor's own work is put aside first. */
+export const loadAside = () => read<Workspace>('hiyu.aside');
+export const putAside = (w: Workspace) => (loadAside() ? true : write('hiyu.aside', w));
+export const dropAside = () => write('hiyu.aside', null);
 
 export type HistoryEntry = { result: Result; workspace: Workspace };
 export const loadHistory = (): HistoryEntry[] => read<HistoryEntry[]>('hiyu.history') ?? [];

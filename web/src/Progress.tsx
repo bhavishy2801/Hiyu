@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Diff, FailureEvent, Place, SideId, Stage } from './types';
 import { ms } from './format';
 import { SIDE_NAME } from './Pane';
@@ -35,7 +36,7 @@ export function Progress({ live }: { live: Live }) {
   );
 }
 
-function DiffView({ diff }: { diff: Diff }) {
+export function DiffView({ diff, names = [<><i className="swatch a" />Reference</>, <><i className="swatch b" />Candidate</>] }: { diff: Diff; names?: [ReactNode, ReactNode] }) {
   const cell = (text: string | null, at: boolean, side: SideId) => (
     <td className={at ? `hit ${side}` : ''}>
       {text === null ? <em>no line here</em> : at ? <>{text.slice(0, diff.mark)}<mark>{text.slice(diff.mark, diff.mark + 1) || '↵'}</mark>{text.slice(diff.mark + 1)}</> : text}
@@ -43,13 +44,13 @@ function DiffView({ diff }: { diff: Diff }) {
   );
   return (
     <table className="diff">
-      <thead><tr><th scope="col">Line</th><th scope="col"><i className="swatch a" />Reference</th><th scope="col"><i className="swatch b" />Candidate</th></tr></thead>
+      <thead><tr><th scope="col">Line</th><th scope="col">{names[0]}</th><th scope="col">{names[1]}</th></tr></thead>
       <tbody>{diff.rows.map((r) => <tr key={r.line}><th scope="row">{r.line}</th>{cell(r.a, r.line === diff.line, 'a')}{cell(r.b, r.line === diff.line, 'b')}</tr>)}</tbody>
     </table>
   );
 }
 
-export function FailureView({ failure, onGo }: { failure: FailureEvent; onGo: (side: SideId, line: number, column: number) => void }) {
+export function FailureView({ failure, onGo, onHunt }: { failure: FailureEvent; onGo: (side: SideId, line: number, column: number) => void; onHunt?: () => void }) {
   const { detail } = failure;
   const parts = detail.sides ?? (detail.log || detail.diagnostics?.length ? [detail] : []);
   return (
@@ -62,9 +63,19 @@ export function FailureView({ failure, onGo }: { failure: FailureEvent; onGo: (s
             Speed is only measured once both programs give the same answer. If the difference is harmless, such as rounding or order, change how outputs are compared in Test settings.
           </p>
           <DiffView diff={detail.diff} />
-          {detail.stdin && <details><summary>Show the input</summary><pre>{detail.stdin}</pre></details>}
+          {onHunt && <p><button type="button" className="text-button outlined" onClick={onHunt}><Icon name="search" size={14} />Look for a smaller input that shows this</button></p>}
         </>
       )}
+      {failure.kind === 'wrong' && detail.diff && (
+        <>
+          <p>
+            Compared with the expected answer you entered, the first difference is on line {detail.diff.line}, character {detail.diff.column}.
+            {detail.wrong?.length === 2 && ' The table shows the reference; the candidate is wrong too.'}
+          </p>
+          <DiffView diff={detail.diff} names={['Expected', <><i className={`swatch ${detail.wrong![0]}`} />{SIDE_NAME[detail.wrong![0]]}</>]} />
+        </>
+      )}
+      {detail.stdin && <details><summary>Show the input</summary><pre>{detail.stdin}</pre></details>}
       {parts.map((p, i) => (
         <div key={i} className="problem">
           {p.side && <h4><i className={`swatch ${p.side}`} />{SIDE_NAME[p.side]}</h4>}

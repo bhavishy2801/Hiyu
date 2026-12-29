@@ -22,6 +22,10 @@ const PATHS: Record<string, string> = {
   warn: 'M8 2.5l6 11H2zM8 7v3M8 11.8v.1',
   info: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M8 7.5v3.5M8 5v.1',
   palette: 'M8 2.5a5.5 5.5 0 1 0 0 11c1 0 1.3-.7 1-1.4-.5-1 .1-1.9 1.1-1.9h1.4c1.3 0 2-.9 2-2.3C13.5 4.8 11 2.5 8 2.5M5.2 8.300v.1M6.5 5.500v.1M9.6 5.500v.1',
+  search: 'M7 2.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9M10.300 10.300l3.200 3.200',
+  share: 'M8 10V2.500M5 5.200l3-3 3 3M3.500 8.500v5h9v-5',
+  diff: 'M2.500 3h4.500v10H2.500zM9 3h4.500v10H9zM10.300 6.500h2M10.300 9h2M3.800 6.500h2',
+  image: 'M2.500 3h11v10h-11zM2.800 11l3.200-3 2.500 2.300L10.500 8l3 3',
   replay: 'M3 8a5 5 0 1 0 1.7-3.7M3 2.5v3h3',
 };
 
@@ -103,23 +107,39 @@ export function Menu({ label, icon, children, wide, compact }: { label: string; 
   );
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, wide, bare, children }: { title: string; onClose: () => void; wide?: boolean; bare?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
     if (!d.open) d.showModal();
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current.close()}>
+    <dialog ref={ref} className={wide ? 'wide' : bare ? 'bare' : undefined} aria-label={title} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current.close()}>
       <div className="dialog-body">
-        <header>
+        {!bare && <header>
           <h2>{title}</h2>
           <IconButton icon="close" label="Close" onClick={() => ref.current?.close()} />
-        </header>
+        </header>}
         {children}
       </div>
     </dialog>
   );
+}
+
+/** Lets you type freely; the value is brought into range when you leave the field. */
+export function Num({ value, min, max, lazy, onChange }: { value: number; min: number; max: number; lazy?: boolean; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const commit = () => {
+    const typed = text.trim() === '' ? NaN : Math.round(Number(text));
+    const v = Math.min(max, Math.max(min, Number.isFinite(typed) ? typed : value));
+    setText(String(v));
+    if (v !== value) onChange(v);
+  };
+  return <input inputMode="numeric" value={text} onChange={(e) => {
+    setText(e.target.value);
+    const v = Number(e.target.value);
+    if (!lazy && Number.isInteger(v) && v >= min && v <= max) onChange(v);
+  }} onBlur={commit} />;
 }
 
 export function useWidth<T extends HTMLElement>() {
@@ -135,8 +155,8 @@ export function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-export function download(name: string, text: string, type = 'text/plain') {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+export function download(name: string, content: string | Blob, type = 'text/plain') {
+  const url = URL.createObjectURL(typeof content === 'string' ? new Blob([content], { type }) : content);
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

@@ -1,6 +1,8 @@
 import { Fragment, useState } from 'react';
 import { Legend, Race, RoundsChart, ScalingChart } from './charts';
 import { bytes, change, describeSide, markdownReport, ms, times, value } from './format';
+import { drawCard } from './card';
+import { Predict } from './Predict';
 import { loadWeights, saveWeights, type Weights } from './store';
 import type { Metric, Result } from './types';
 import { download, Icon, Segmented } from './ui';
@@ -109,7 +111,7 @@ export function Results({ result, stale }: { result: Result; stale: boolean }) {
           <dl>
             <div><dt>95% interval</dt><dd>{slower ? `${times(1 / r.high)} to ${times(1 / r.low)}` : `${times(r.low)} to ${times(r.high)}`}</dd></div>
             <div><dt>Rounds won</dt><dd>{result.wins} of {result.settings.rounds}</dd></div>
-            <div><dt>Outputs</dt><dd>match on {result.checked === 1 ? '1 input' : `all ${result.checked} inputs`}</dd></div>
+            <div><dt>Outputs</dt><dd>match on {result.checked === 1 ? '1 input' : `all ${result.checked} inputs`}{result.expected ? ', as expected' : ''}</dd></div>
           </dl>
         </div>
         <div className="hero-race">
@@ -156,6 +158,7 @@ export function Results({ result, stale }: { result: Result; stale: boolean }) {
                   ? (['a', 'b'] as const).map((s) => `${s === 'a' ? 'Reference' : 'Candidate'}: ${result.scaling![s] ? `about n^${result.scaling![s]!.exponent.toFixed(2)}` : 'too quick to fit'}`).join('. ') + '.'
                   : 'Too few sizes ran long enough to estimate a growth rate.'}
               </p>
+              <Predict result={result} />
               <table className="plain">
                 <thead><tr><th scope="col">n</th><th scope="col">Reference</th><th scope="col">Candidate</th><th scope="col">Speedup</th></tr></thead>
                 <tbody>{result.scaling.points.map((p) => <tr key={p.n}><th scope="row">{p.n.toLocaleString('en-US')}</th><td>{ms(p.a)}</td><td>{ms(p.b)}</td><td>{times(p.speedup)}</td></tr>)}</tbody>
@@ -180,6 +183,7 @@ export function Results({ result, stale }: { result: Result; stale: boolean }) {
             download('hiyu-report.md', markdownReport(result), 'text/markdown');
           }
         }}><Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Report copied' : 'Copy report'}</button>
+        <button type="button" className="text-button" onClick={async () => download('hiyu-result.png', await drawCard(result))}><Icon name="image" size={14} />Save picture</button>
         <button type="button" className="text-button" onClick={() => download('hiyu-result.json', JSON.stringify(result, null, 2), 'application/json')}><Icon name="save" size={14} />Save data</button>
       </footer>
     </div>

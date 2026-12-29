@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api';
+import { expandTemplate } from '../../engine/inputs.js';
+import { CodeDiff } from './CodeDiff';
 import { EXAMPLES } from './examples';
 import { bytes, ms, times } from './format';
+import { Hunt } from './Hunt';
 import { Inputs } from './Inputs';
+import { Palette, type Command } from './Palette';
 import { Pane, SIDE_NAME } from './Pane';
 import { FailureView, Progress, type Live } from './Progress';
+import { rankChoices, Ranking, type RankPlan } from './Ranking';
 import { Results } from './Results';
-import { addHistory, applyExample, clearHistory, draftOf, loadHistory, HOSTED, loadPlace, loadWorkspace, newId, savePlace, saveWorkspace, settleWorkspace, type HistoryEntry } from './store';
+import { isShareLink, makeLink, readLink } from './share';
+import { addHistory, applyExample, clearHistory, draftOf, dropAside, loadAside, putAside, loadHistory, HOSTED, loadPlace, loadWorkspace, newId, savePlace, saveWorkspace, settleWorkspace, type HistoryEntry } from './store';
 import { applyTheme, DOWNLOAD, loadTheme, onSystemTheme, resolveTheme, saveTheme, themeColor, THEMES, type ThemeChoice } from './themes';
-import type { Diagnostic, Environment, FailureEvent, Place, Result, RunOutput, Settings, SideId, Workspace } from './types';
-import { Dialog, Icon, IconButton, Logo, Menu, Segmented } from './ui';
+import type { Diagnostic, Draft, Environment, FailureEvent, HuntResult, Job, Place, RankResult, Result, RunOutput, Settings, SideId, Workspace } from './types';
+import { Dialog, Icon, IconButton, Logo, Menu, Num, Segmented } from './ui';
 
 declare global {
   interface Window {
@@ -17,7 +23,7 @@ declare global {
   }
 }
 
-type Tab = 'inputs' | 'results' | 'output';
+type Tab = 'inputs' | 'results' | 'output' | 'hunt' | 'rank';
 type Outcome = { kind: 'result'; result: Result; key: string } | { kind: 'failure'; failure: FailureEvent } | null;
 type Output = Partial<Record<SideId, RunOutput>> & { input?: string };
 
@@ -28,10 +34,11 @@ const sideRequest = (w: Workspace, s: SideId) => {
 const testRequest = (w: Workspace) => ({
   a: sideRequest(w, 'a'),
   b: sideRequest(w, 'b'),
-  cases: w.cases.map(({ name, stdin }) => ({ name, stdin })),
+  cases: w.cases.map(({ name, stdin, expected }) => ({ name, stdin, ...(expected?.trim() ? { expected } : {}) })),
   scaling: { enabled: w.scaling.enabled, template: w.scaling.template, sizes: w.scaling.sizes.split(/[\s,;]+/).filter(Boolean).map((x) => Number(x.replaceAll('_', ''))) },
   settings: w.settings,
 });
+const huntRequest = (w: Workspace) => ({ a: sideRequest(w, 'a'), b: sideRequest(w, 'b'), hunt: w.hunt, settings: w.settings });
 const NONE: Diagnostic[] = [];
 const MOD = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
@@ -170,6 +177,13 @@ function SettingsPanel({ settings: s, place, onChange }: { settings: Settings; p
   const most = place === 'cloud' ? { seconds: 20, memory: 1200 } : { seconds: 120, memory: 65536 };
   return (
     <div className="settings">
+      <label className="field effort"><span>How thoroughly to measure</span>
+        <select className="select" value={s.effort} onChange={(e) => onChange({ effort: e.target.value as Settings['effort'] })}>
+          <option value="quick">Quick, up to 8 rounds</option>
+          <option value="standard">Standard, up to 15 rounds</option>
+          <option value="thorough">Thorough, up to 40 rounds</option>
+        </select>
+      </label>
       <label className="field"><span>Outputs match when</span>
         <select className="select" value={s.compare} onChange={(e) => onChange({ compare: e.target.value })}>
           <option value="lines">Lines are equal, ignoring trailing spaces</option>
@@ -193,21 +207,6 @@ function SettingsPanel({ settings: s, place, onChange }: { settings: Settings; p
   );
 }
 
-/** Lets you type freely; the value is brought into range when you leave the field. */
-function Num({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
-  const [text, setText] = useState(String(value));
-  const commit = () => {
-    const v = Math.min(max, Math.max(min, Math.round(Number(text)) || value));
-    setText(String(v));
-    onChange(v);
-  };
-  return <input inputMode="numeric" value={text} onChange={(e) => {
-    setText(e.target.value);
-    const v = Number(e.target.value);
-    if (Number.isInteger(v) && v >= min && v <= max) onChange(v);
-  }} onBlur={commit} />;
-}
-
 function OutputView({ output, result }: { output: Output; result: Result | null }) {
   const fromTest = !output.a && !output.b ? result?.outputs[0] : undefined;
   if (!output.a && !output.b && !fromTest) return <p className="empty">Press Run above either editor to see what that program prints for the selected input.</p>;
@@ -225,6 +224,30 @@ function OutputView({ output, result }: { output: Output; result: Result | null 
         );
       })}
     </div>
+  );
+}
+
+function ShareMenu({ onCopy, onOpen }: { onCopy: () => void; onOpen: (text: string) => void }) {
+  const [text, setText] = useState('');
+  return (
+    <Menu label="Share" icon="share" wide>
+      {(close) => (
+        <>
+          <button type="button" className="menu-item" onClick={() => {
+            onCopy();
+            close();
+          }}><strong>Copy a link to this comparison</strong><span>Holds both programs, the inputs and the settings. Nothing is uploaded: everything is inside the link itself, so anyone who has it can read your code.</span></button>
+          <form className="menu-form" onSubmit={(e) => {
+            e.preventDefault();
+            onOpen(text);
+            close();
+          }}>
+            <label className="field"><span>Open a link you were given</span><input value={text} spellCheck={false} placeholder="https://hiyu.bhavishy.dev/app/#share=…" onChange={(e) => setText(e.target.value)} /></label>
+            <button type="submit" className="text-button outlined" disabled={!text.trim()}>Open</button>
+          </form>
+        </>
+      )}
+    </Menu>
   );
 }
 
@@ -253,13 +276,18 @@ export function App() {
   const [reveal, setReveal] = useState<{ side: SideId; at: { line: number; column: number } } | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
   const [notice, setNotice] = useState('');
-  const [dialog, setDialog] = useState(false);
+  const [dialog, setDialog] = useState<'languages' | 'diff' | 'commands' | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [hunted, setHunted] = useState<{ result?: HuntResult; failure?: FailureEvent; key: string } | null>(null);
+  const [ranked, setRanked] = useState<{ result?: RankResult; failure?: FailureEvent; drafts: Draft[]; language: string; key: string } | null>(null);
+  const [plan, setPlan] = useState<RankPlan>({ which: 'b', axis: 'mode', picks: {} });
+  const [aside, setAside] = useState(loadAside);
   const [dock, setDock] = useState(0.36);
   const [split, setSplit] = useState(0.5);
   const work = useRef<HTMLDivElement>(null);
   const panes = useRef<HTMLDivElement>(null);
-  const now = useRef({ workspace, running, env, place });
-  now.current = { workspace, running, env, place };
+  const now = useRef({ workspace, running, env, place, plan });
+  now.current = { workspace, running, env, place, plan };
 
   const connect = useCallback(async () => {
     setFatal('');
@@ -366,11 +394,107 @@ export function App() {
     }
   };
 
+  /** Runs one of the experiments and reports how it went. */
+  const experiment = async <T,>(kind: Job['kind'], body: Omit<Parameters<typeof api.runJob>[2], 'id'>, done: (o: { result?: T; failure?: FailureEvent }) => void) => {
+    const { running: busy, env: e, place: where } = now.current;
+    if (busy || !e) return;
+    const id = newId();
+    now.current.running = id;
+    setRunning(id);
+    setTab(kind);
+    setDock((d) => Math.max(d, 0.5));
+    setJob({ kind, stage: where === 'cloud' ? 'queue' : 'build' });
+    try {
+      await api.runJob<T>(where, kind, { id, ...body }, (event) => {
+        if (event.type === 'stage') setJob((j) => j && { ...j, ...event, kind, found: event.stage === 'hunt' ? event.done : j.found });
+        else if (event.type === 'result') done({ result: event.result });
+        else if (event.type === 'failure') {
+          done({ failure: event });
+          markFailure(event);
+        } else setNotice('Stopped.');
+      });
+    } catch (err) {
+      done({ failure: { type: 'failure', kind: 'internal', message: (err as Error).message, detail: {} } });
+    } finally {
+      setJob(null);
+      setRunning(null);
+    }
+  };
+  const startHunt = () => {
+    const body = huntRequest(now.current.workspace);
+    setHunted(null);
+    return experiment<HuntResult>('hunt', body, (o) => setHunted({ ...o, key: JSON.stringify(body) }));
+  };
+  const rankRequest = (w: Workspace, p: RankPlan, e: Environment | null, where: Place) => {
+    const c = rankChoices(p, w, e, where);
+    return { drafts: c.drafts, language: c.language, body: { which: p.which, variants: c.drafts.map((d) => ({ language: c.language, ...d })), cases: testRequest(w).cases, settings: w.settings } };
+  };
+  const startRank = () => {
+    const { workspace: w, plan: p, env: e, place: where } = now.current;
+    const { drafts, language, body } = rankRequest(w, p, e, where);
+    if (drafts.length < 2) return setTab('rank');
+    setRanked(null);
+    return experiment<RankResult>('rank', body, (o) => setRanked({ ...o, drafts, language, key: JSON.stringify(body) }));
+  };
+
   const stop = () => running && api.cancel(running).catch((e: Error) => setNotice(e.message));
 
+  const openLink = useCallback(async (text: string) => {
+    try {
+      const w = await readLink(text);
+      if (now.current.running) return setNotice('Wait for the current run to finish, then open the link again.');
+      if (!initial.fresh) putAside(now.current.workspace);
+      initial.fresh = false; // keeps the first-visit example from replacing it
+      setAside(loadAside());
+      // Someone else's code starts out in the cloud's sandbox, never directly on this computer.
+      setPlace('cloud');
+      const e = now.current.place === 'cloud' ? now.current.env : null;
+      setWorkspace(e ? settleWorkspace(w, e) : w);
+      setSelected(0);
+      setMarks({ a: NONE, b: NONE });
+      setOutput({});
+      setOutcome(null);
+      setHunted(null);
+      setRanked(null);
+      setTab('inputs');
+    } catch (e) {
+      setNotice((e as Error).message);
+    }
+  }, [initial]);
   useEffect(() => {
-    // Captured before the editors, which use Ctrl+Enter for something else.
+    const check = () => {
+      if (!isShareLink(location.hash)) return;
+      const link = location.hash;
+      window.history.replaceState(null, '', location.pathname); // a reload keeps later edits
+      openLink(link);
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, [openLink]);
+  const copyLink = async () => {
+    let link;
+    try {
+      link = await makeLink(now.current.workspace);
+    } catch (e) {
+      return setNotice((e as Error).message);
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      setNotice(link.length > 6000 ? `Link copied. It has ${link.length.toLocaleString('en-US')} characters, which some chat apps cut off.` : 'Link copied.');
+    } catch {
+      setNotice('The browser did not allow copying. Click the page and try again.');
+    }
+  };
+
+  useEffect(() => {
+    // Captured before the editors, which use these keys for something else.
     const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        return setDialog('commands');
+      }
       if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || document.querySelector('dialog[open]')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -407,6 +531,42 @@ export function App() {
     setDock((d) => Math.min(d, 0.46));
   };
   const ready = env && (['a', 'b'] as const).every((s) => draftOf(workspace[s]).toolchain);
+  const swap = () => {
+    setWorkspace((w) => ({ ...w, a: w.b, b: w.a }));
+    setMarks((m) => ({ a: m.b, b: m.a }));
+    setOutput((o) => ({ ...o, a: o.b, b: o.a }));
+  };
+  const openExample = (e: (typeof EXAMPLES)[number]) => {
+    replace(applyExample(workspace, e));
+    setOutcome(null);
+    setHunted(null);
+    setRanked(null);
+    setTab('inputs');
+    setDock(0.36);
+  };
+  const missingFor = (e: (typeof EXAMPLES)[number]) => [e.a, e.b].map((x) => env?.languages.find((l) => l.id === x.language)).find((l) => l && !l.toolchains.length);
+  const show = (t: Tab) => {
+    setTab(t);
+    setDock((d) => Math.max(d, t === 'inputs' || t === 'output' || t === 'results' ? 0.3 : 0.5));
+  };
+  const busy = Boolean(running);
+  const commands: Command[] = dialog !== 'commands' ? [] : [
+    { group: 'Run', name: 'Test both programs', keys: `${MOD} Enter`, run: test, disabled: busy || !ready },
+    { group: 'Run', name: 'Run only the reference', run: () => run('a'), disabled: busy || !ready },
+    { group: 'Run', name: 'Run only the candidate', run: () => run('b'), disabled: busy || !ready },
+    { group: 'Run', name: 'Search for a mismatch now', run: startHunt, disabled: busy || !ready },
+    { group: 'Run', name: 'Rank builds now', run: startRank, disabled: busy || !ready },
+    { group: 'Run', name: 'Stop', run: stop, disabled: !busy },
+    { group: 'Code', name: 'Show what changed between the programs', run: () => setDialog('diff') },
+    { group: 'Code', name: 'Swap reference and candidate', run: swap, disabled: busy },
+    { group: 'Share', name: 'Copy a link to this comparison', run: copyLink },
+    ...([['inputs', 'Inputs'], ['results', 'Results'], ['output', 'Output'], ['hunt', 'Find a mismatch'], ['rank', 'Rank builds']] as const).map(([id, name]) => ({ group: 'Show', name, run: () => show(id) })),
+    { group: 'Show', name: 'All languages and versions', run: () => setDialog('languages') },
+    ...EXAMPLES.map((e) => ({ group: 'Example', name: e.name, run: () => openExample(e), disabled: busy || Boolean(missingFor(e)) })),
+    ...THEMES.map((t) => ({ group: 'Theme', name: t.name, run: () => theme.choose(t.id) })),
+    { group: 'Theme', name: 'Same as device', run: () => theme.choose('system') },
+    ...(['quick', 'standard', 'thorough'] as const).map((effort) => ({ group: 'Measure', name: `${effort[0].toUpperCase()}${effort.slice(1)}`, run: () => patch({ settings: { ...workspace.settings, effort } }) })),
+  ];
   const shownResult = outcome?.kind === 'result' ? outcome.result : null;
   const big = dock > 0.85;
 
@@ -416,13 +576,10 @@ export function App() {
         <h1>{window.hiyuDesktop ? <span className="brand"><Logo />Hiyu</span> : <a className="brand" href="/" title="Hiyu home page"><Logo />Hiyu</a>}</h1>
         <Menu label="Examples" wide>
           {(close) => EXAMPLES.map((e) => {
-            const missing = [e.a, e.b].map((x) => env?.languages.find((l) => l.id === x.language)).find((l) => l && !l.toolchains.length);
+            const missing = missingFor(e);
             return (
               <button key={e.name} type="button" className="menu-item" disabled={Boolean(missing) || Boolean(running)} onClick={() => {
-                replace(applyExample(workspace, e));
-                setOutcome(null);
-                setTab('inputs');
-                setDock(0.36);
+                openExample(e);
                 close();
               }}><strong>{e.name}</strong><span>{missing ? `Needs ${missing.label}, which is not available here.` : e.about}</span></button>
             );
@@ -455,7 +612,8 @@ export function App() {
             </>
           )}
         </Menu>
-        <PlaceMenu place={place} disabled={Boolean(running)} onLanguages={() => setDialog(true)} onChange={(p) => {
+        <ShareMenu onCopy={copyLink} onOpen={(text) => (isShareLink(text) ? openLink(text) : setNotice('That is not a Hiyu share link.'))} />
+        <PlaceMenu place={place} disabled={Boolean(running)} onLanguages={() => setDialog('languages')} onChange={(p) => {
           savePlace(p);
           setPlace(p);
         }} />
@@ -465,15 +623,33 @@ export function App() {
           { value: 'standard', label: 'Standard', title: 'Up to 15 rounds' },
           { value: 'thorough', label: 'Thorough', title: 'Up to 40 rounds' },
         ]} />
+        <IconButton icon="search" label={`Commands (${MOD}+K)`} onClick={() => setDialog('commands')} />
         <Menu label="Test settings" icon="gear" compact>{() => <SettingsPanel place={place} settings={workspace.settings} onChange={(p) => setWorkspace((w) => ({ ...w, settings: { ...w.settings, ...p } }))} />}</Menu>
         <ThemeMenu choice={theme.choice} onChange={theme.choose} />
         {running
           ? <button type="button" className="primary stop" onClick={stop}><Icon name="stop" size={14} />Stop</button>
           : <button type="button" className="primary" onClick={test} disabled={!ready} title="Ctrl+Enter"><Icon name="play" size={14} />Test<kbd>{MOD} Enter</kbd></button>}
-        {live && <div className="lanes" aria-hidden="true"><i className="a" /><i className="b" /></div>}
+        {(live || job) && <div className="lanes" aria-hidden="true"><i className="a" /><i className="b" /></div>}
       </header>
 
       {fatal && <div className="banner" role="alert"><Icon name="warn" />{fatal}<button type="button" className="text-button outlined" onClick={connect}>Try again</button></div>}
+
+      {aside && (
+        <div className="banner shared" role="status">
+          <Icon name="share" />
+          <span>You opened a shared comparison.{place === 'local' ? ' It would run directly on this computer, so read the code first.' : ''} Your own work is kept.</span>
+          <button type="button" className="text-button outlined" disabled={busy} onClick={() => {
+            replace(aside);
+            setOutcome(null);
+            dropAside();
+            setAside(null);
+          }}>Back to my work</button>
+          <button type="button" className="text-button" onClick={() => {
+            dropAside();
+            setAside(null);
+          }}>Discard my old work</button>
+        </div>
+      )}
 
       <main className={big ? 'work big' : 'work'} ref={work} style={{ '--dock': `${dock * 100}%` } as React.CSSProperties}>
         <div className="panes" ref={panes} style={{ '--split': `${split * 100}%` } as React.CSSProperties}>
@@ -482,21 +658,15 @@ export function App() {
               onChange={(v) => setWorkspace((w) => ({ ...w, [s]: v }))} onRun={() => run(s)} onNotice={setNotice} />
           ))}
           <div className={big ? 'divider away' : 'divider'} onPointerDown={drag('x', panes, setSplit)} onDoubleClick={() => setSplit(0.5)}>
-            <IconButton icon="swap" label="Swap reference and candidate" onClick={() => {
-              setWorkspace((w) => ({ ...w, a: w.b, b: w.a }));
-              setMarks((m) => ({ a: m.b, b: m.a }));
-              setOutput((o) => ({ ...o, a: o.b, b: o.a }));
-            }} />
+            <IconButton icon="diff" label="Show what changed between the programs" onClick={() => setDialog('diff')} />
+            <IconButton icon="swap" label="Swap reference and candidate" onClick={swap} />
           </div>
         </div>
         <section className="dock" aria-label="Inputs and results">
           <header className="dock-head" onPointerDown={drag('y', work, setDock)}>
             <div role="tablist">
-              {([['inputs', 'Inputs'], ['results', 'Results'], ['output', 'Output']] as const).map(([id, label]) => (
-                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => {
-                  setTab(id);
-                  setDock((d) => Math.max(d, 0.3));
-                }}>{label}</button>
+              {([['inputs', 'Inputs'], ['results', 'Results'], ['output', 'Output'], ['hunt', 'Find a mismatch'], ['rank', 'Rank builds']] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => show(id)}>{label}</button>
               ))}
             </div>
             <span className="spacer" />
@@ -504,10 +674,22 @@ export function App() {
           </header>
           <div className="dock-body" role="tabpanel" aria-live={live ? 'off' : 'polite'}>
             {tab === 'inputs' && <Inputs workspace={workspace} selected={selected} onSelect={setSelected} onChange={patch} />}
-            {tab === 'output' && (running && !live ? <p className="empty">{place === 'cloud' ? 'Running in the cloud. This usually takes 5 to 20 seconds.' : 'Running…'}</p> : <OutputView output={output} result={shownResult} />)}
+            {tab === 'output' && (running && !live && !job ? <p className="empty">{place === 'cloud' ? 'Running in the cloud. This usually takes 5 to 20 seconds.' : 'Running…'}</p> : <OutputView output={output} result={shownResult} />)}
+            {tab === 'hunt' && <Hunt settings={workspace.hunt} place={place} job={job?.kind === 'hunt' ? job : null} outcome={hunted} stale={hunted !== null && hunted.key !== JSON.stringify(huntRequest(workspace))} ready={Boolean(ready) && !busy} full={workspace.cases.length >= 50}
+              onChange={(p) => setWorkspace((w) => ({ ...w, hunt: { ...w.hunt, ...p } }))} onStart={startHunt} onGo={go} onKeep={(f) => {
+                const gen = { template: f.template, n: f.n, seed: f.seed };
+                patch({ cases: [...workspace.cases, { id: newId(), name: `Found, n = ${f.n}`, stdin: expandTemplate(f.template, f.n, f.seed), gen }] });
+                setSelected(workspace.cases.length);
+                setTab('inputs');
+              }} />}
+            {tab === 'rank' && <Ranking plan={plan} workspace={workspace} env={env} place={place} job={job?.kind === 'rank' ? job : null} outcome={ranked} busy={busy} stale={ranked !== null && ranked.key !== JSON.stringify(rankRequest(workspace, plan, env, place).body)}
+              onPlan={setPlan} onStart={startRank} onGo={go} onUse={(which, language, draft) => {
+                setWorkspace((w) => ({ ...w, [which]: { language, drafts: { ...w[which].drafts, [language]: { ...draft, code: draftOf({ ...w[which], language }).code } } } }));
+                setNotice(`The ${which === 'a' ? 'reference' : 'candidate'} now uses this build.`);
+              }} />}
             {tab === 'results' && (live ? <Progress live={live} />
               : outcome?.kind === 'result' ? <Results key={outcome.result.id} result={outcome.result} stale={outcome.key !== key} />
-              : outcome?.kind === 'failure' ? <FailureView failure={outcome.failure} onGo={go} />
+              : outcome?.kind === 'failure' ? <FailureView failure={outcome.failure} onGo={go} onHunt={() => show('hunt')} />
               : <div className="waiting">
                   <div className="waiting-lanes" aria-hidden="true"><i className="a" /><i className="b" /></div>
                   <h3>Nothing measured yet</h3>
@@ -518,7 +700,9 @@ export function App() {
         </section>
       </main>
       {notice && <div className="notice" role="status">{notice}</div>}
-      {dialog && env && <Toolchains place={place} env={env} onClose={() => setDialog(false)} onEnv={(e) => {
+      {dialog === 'diff' && <CodeDiff workspace={workspace} onClose={() => setDialog(null)} />}
+      {dialog === 'commands' && <Palette commands={commands} onClose={() => setDialog((d) => (d === 'commands' ? null : d))} />}
+      {dialog === 'languages' && env && <Toolchains place={place} env={env} onClose={() => setDialog(null)} onEnv={(e) => {
         setEnv(e);
         setWorkspace((w) => settleWorkspace(w, e));
       }} />}

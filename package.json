@@ -1,7 +1,7 @@
 {
   "name": "hiyu",
   "productName": "Hiyu",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Compare two programs: verify they agree, then measure which is faster and by how much.",
   "author": "Hiyu",
   "private": true,
@@ -21,7 +21,7 @@
     "desktop": "npm run build && electron .",
     "dist": "npm run build && electron-builder",
     "test:cloud": "node test/cloud.mjs",
-    "test": "node --test --test-concurrency=3 test/pure.test.js test/cloud.test.js test/languages.test.js test/failures.test.js test/server.test.js && node --test test/timing.test.js"
+    "test": "node --test --test-concurrency=3 test/pure.test.js test/share.test.js test/cloud.test.js test/languages.test.js test/failures.test.js test/lab.test.js test/server.test.js && node --test test/timing.test.js"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^6.0.0",

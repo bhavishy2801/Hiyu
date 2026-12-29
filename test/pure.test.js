@@ -4,6 +4,7 @@ import { compareOutputs } from '../engine/compare.js';
 import { expandTemplate } from '../engine/inputs.js';
 import { javaEntry } from '../engine/languages.js';
 import { codeMetrics } from '../engine/metrics.js';
+import { crossover, growthName, model } from '../engine/predict.js';
 import { parseDiagnostics, splitFlags } from '../engine/session.js';
 import { growth, median, quantile, speedup } from '../engine/stats.js';
 
@@ -90,4 +91,26 @@ test('flags and diagnostics', () => {
   assert.equal(parseDiagnostics('Traceback\n  File "C:\\\\x\\\\main.py", line 7, in f\nValueError: no')[0].line, 7);
   assert.equal(parseDiagnostics('error[E0425]: cannot find\n --> main.rs:2:9')[0].message, 'cannot find');
   assert.equal(parseDiagnostics('main.cs(4,2): error CS1002: ; expected [x.csproj]')[0].message, 'CS1002: ; expected');
+});
+
+test('seeds change the values but not the shape, and seed 0 is the default', () => {
+  const t = '{{n}} {{ints n 1 1000}}';
+  assert.equal(expandTemplate(t, 50), expandTemplate(t, 50, 0));
+  assert.notEqual(expandTemplate(t, 50, 1), expandTemplate(t, 50, 2));
+  assert.equal(expandTemplate(t, 50, 7), expandTemplate(t, 50, 7));
+});
+
+test('predictions follow the fit and find where the lead changes', () => {
+  const startup = { a: 1, b: 5 };
+  // a: 1 + n²/10000, b: 5 + n/100
+  const points = [100, 200, 400, 800].map((n) => ({ n, a: 1 + n ** 2 / 1e4, b: 5 + n / 100 }));
+  const scaling = { points, a: { exponent: 2 }, b: { exponent: 1 } };
+  assert.ok(Math.abs(model(scaling, startup, 'a')(10_000) - 10_001) < 1);
+  assert.ok(Math.abs(model(scaling, startup, 'b')(10_000) - 105) < 0.1);
+  const c = crossover(scaling, startup);
+  assert.equal(c.fasterAbove, 'b');
+  assert.ok(Math.abs(c.n - 256) <= 2, String(c.n)); // n² / 10000 = 4 + n / 100
+  assert.equal(crossover({ ...scaling, b: null }, startup), null);
+  assert.equal(model({ ...scaling, a: null }, startup, 'a'), null);
+  assert.deepEqual([0.05, 1.05, 1.5, 2.02, 3].map(growthName), ['nearly constant', 'like n or n log n', 'between n and n²', 'like n²', 'like n³']);
 });

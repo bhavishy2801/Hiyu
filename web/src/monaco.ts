@@ -83,6 +83,7 @@ export function paintEditor(dark: boolean) {
       'editor.background': c('surface'), 'editor.foreground': c('text'), 'editorLineNumber.foreground': `${c('muted')}88`, 'editorLineNumber.activeForeground': c('text'),
       'editor.lineHighlightBackground': `${c('raised')}99`, 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': `${c('a')}${dark ? '55' : '38'}`, 'editorIndentGuide.background1': c('rule'),
       'editorWidget.background': c('raised'), 'editorWidget.border': c('rule'), 'editorCursor.foreground': c('text'), 'scrollbarSlider.background': `${c('muted')}33`, 'scrollbarSlider.hoverBackground': `${c('muted')}55`,
+      'diffEditor.removedLineBackground': `${c('bad')}1c`, 'diffEditor.insertedLineBackground': `${c('good')}1c`, 'diffEditor.removedTextBackground': `${c('bad')}3a`, 'diffEditor.insertedTextBackground': `${c('good')}3a`, 'diffEditor.diagonalFill': c('rule'),
       'editorOverviewRuler.border': '#00000000', focusBorder: c('focus'),
     },
   });

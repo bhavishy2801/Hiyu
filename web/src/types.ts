@@ -7,13 +7,16 @@ export type Environment = { languages: Language[]; system: { cpu: string; thread
 /** What one pane remembers for one language. */
 export type Draft = { toolchain: string; standard: string; mode: string; flags: string; code: string };
 export type SideState = { language: string; drafts: Record<string, Draft> };
-export type Case = { id: string; name: string; stdin: string };
+/** gen is the recipe of a generated input; it only counts while it still gives exactly this stdin. */
+export type Case = { id: string; name: string; stdin: string; expected?: string; gen?: { template: string; n: number; seed: number } };
+export type HuntSettings = { template: string; min: number; max: number; seconds: number };
 export type Settings = { effort: 'quick' | 'standard' | 'thorough'; timeoutSeconds: number; memoryMB: number; compare: string; tolerance: number };
 export type Workspace = {
   a: SideState;
   b: SideState;
   cases: Case[];
   scaling: { enabled: boolean; template: string; sizes: string };
+  hunt: HuntSettings;
   settings: Settings;
 };
 
@@ -32,6 +35,7 @@ export type Result = {
   settings: { effort: string; rounds: number; planned: number; warmups: number };
   sides: { a: SideInfo; b: SideInfo };
   checked: number;
+  expected?: number;
   speed: { total: Ratio; compute: Ratio | null; tooShort: SideId[] };
   score: { time: number; compute: number | null; cpu: number | null; memory: number };
   rounds: { a: number[]; b: number[] };
@@ -50,9 +54,9 @@ export type Diff = { line: number; column: number; mark: number; linesA: number;
 export type SideProblem = { side?: SideId; message?: string; log?: string; diagnostics?: Diagnostic[] };
 export type FailureEvent = {
   type: 'failure';
-  kind: 'setup' | 'compile' | 'runtime' | 'mismatch' | 'internal';
+  kind: 'setup' | 'compile' | 'runtime' | 'mismatch' | 'wrong' | 'internal';
   message: string;
-  detail: SideProblem & { sides?: SideProblem[]; input?: string; stdin?: string; diff?: Diff; passed?: number; total?: number };
+  detail: SideProblem & { sides?: SideProblem[]; input?: string; stdin?: string; diff?: Diff; wrong?: SideId[]; passed?: number; total?: number };
 };
 export type Place = 'cloud' | 'local';
 export type Stage = 'queue' | 'build' | 'check' | 'warmup' | 'measure' | 'scale' | 'analyze';
@@ -63,3 +67,36 @@ export type TestEvent =
   | { type: 'cancelled' }
   | FailureEvent;
 export type RunOutput = { type: 'output'; stdout: string; stdoutBytes: number; stderr: string; diagnostics: Diagnostic[]; problem: string | null; cloud?: boolean; wallMs: number; cpuMs: number; peakBytes: number; compileMs: number | null };
+
+/** What the two experiments are doing right now. */
+export type Job = { kind: 'hunt' | 'rank'; stage: 'queue' | 'build' | 'hunt' | 'shrink' | 'measure'; done?: number; total?: number; n?: number; found?: number };
+export type HuntResult = {
+  tried: number;
+  unsteady: number;
+  largest: number;
+  seconds: number;
+  random: boolean;
+  found: {
+    kind: 'mismatch' | 'crash';
+    n: number;
+    seed: number;
+    template: string;
+    stdin: string;
+    stdinBytes: number;
+    diff: Diff | null;
+    sides: { side: SideId; problem: string | null; stdout: string; stderr: string }[];
+  } | null;
+};
+export type RankRow = SideInfo & {
+  index: number;
+  status: 'ok' | 'compile' | 'crash' | 'differs' | 'skipped';
+  note: string;
+  log: string;
+  medianMs: number | null;
+  peakBytes: number;
+  artifactBytes: number | null;
+  compileMs: number | null;
+  speed: Ratio | null;
+};
+export type RankResult = { id: string; cloud: boolean; which: SideId; baseline: number | null; rounds: number; inputs: number; rows: RankRow[] };
+export type JobEvent<T> = { type: 'stage'; stage: Job['stage']; done?: number; total?: number; n?: number } | { type: 'result'; result: T } | { type: 'cancelled' } | FailureEvent;
