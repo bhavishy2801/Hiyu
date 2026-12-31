@@ -76,6 +76,9 @@ export function loadWorkspace(): { workspace: Workspace; fresh: boolean } {
 }
 export const saveWorkspace = (w: Workspace) => write('hiyu.workspace', w);
 
+/** What a person can write themselves, without the build settings that Hiyu fills in. */
+export const contentOf = (w: Workspace) => JSON.stringify([w.a, w.b].map((s) => [s.language, draftOf(s).code, draftOf(s).flags]).concat(w.cases.map((c) => [c.name, c.stdin, c.expected ?? ''])));
+
 /** Opening a shared link replaces what is on screen, so the visitor's own work is put aside first. */
 export const loadAside = () => read<Workspace>('hiyu.aside');
 export const putAside = (w: Workspace) => (loadAside() ? true : write('hiyu.aside', w));

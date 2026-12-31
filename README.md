@@ -72,7 +72,7 @@ Time, memory, compile time, program size, code complexity, and how the time grow
 - **Is it worth it?** Enter how often the program runs to see what the speedup saves in a year, and when your work has paid off.
 - **Estimates.** After a test with growing inputs, enter any size to see how long each program should take, and where one overtakes the other.
 - **Generated inputs.** Write a template such as `{{n}}` and `{{ints n 1 1000}}` instead of pasting numbers.
-- **Share links.** The whole comparison fits inside the link. Nothing is uploaded, and opening one never overwrites your own work.
+- **Share links.** The whole comparison fits inside the link. Nothing is uploaded, and opening one never overwrites your own work. Very large inputs can be saved and opened as a file instead.
 - **Pictures.** Save the verdict as an image for a post or a chat.
 - **Code changes.** See both programs with their differences marked.
 - **Commands.** <kbd>Ctrl</kbd> <kbd>K</kbd> opens every action, <kbd>Ctrl</kbd> <kbd>Enter</kbd> starts the test.

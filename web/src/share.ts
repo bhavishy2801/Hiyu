@@ -1,14 +1,18 @@
-// A comparison packed into a link. Everything sits after the # of the address, which browsers
+// A comparison packed into a link, or into a file when it is too large for one.
+// Links: Everything sits after the # of the address, which browsers
 // never send to a server, so sharing needs no account and stores nothing anywhere.
 import { expandTemplate, SHAPES } from '../../engine/inputs.js';
+import { EXAMPLES } from './examples';
 import { STARTERS } from './starters.js';
 import { BLANK, draftOf, HOSTED, newId } from './store';
 import type { Case, SideState, Workspace } from './types';
 
 const HOME = 'https://hiyu.bhavishy.dev';
 const MARK = '#share=';
-const MAX_LINK = 60_000;
+/** Measured in Edge: 435,000 characters open, 868,000 never do. */
+const MAX_LINK = 400_000;
 const MAX_TEXT = 8 * 1024 * 1024;
+export const MAX_FILE = 64 * 1024 * 1024;
 
 const toText = (bytes: Uint8Array) => {
   let s = '';
@@ -40,35 +44,81 @@ async function inflate(data: string) {
   return new Blob(parts).text();
 }
 
-/** Generated inputs travel as their recipe, which keeps links short. */
-const packCase = (c: Case) => {
-  const { name, stdin, gen } = c;
-  const same = gen && expandTemplate(gen.template, gen.n, gen.seed, gen.shape) === stdin;
-  return { name, ...(same ? { gen } : { stdin }), ...(c.expected ? { expected: c.expected } : {}) };
+type Recipe = NonNullable<Case['gen']>;
+const gives = (gen: Recipe, stdin: string) => {
+  try {
+    return expandTemplate(gen.template, gen.n, gen.seed, gen.shape) === stdin;
+  } catch {
+    return false;
+  }
 };
 
-export async function makeLink(w: Workspace): Promise<string> {
+/**
+ * The recipe behind an input that has lost it: one that was pasted back, or saved by a version
+ * that kept no recipes. Only an exact match counts.
+ */
+function findRecipe(stdin: string, templates: string[]): Recipe | undefined {
+  if (stdin.length < 1000) return;
+  const words = stdin.trim().split(/\s+/);
+  const sizes = [...new Set([Number(words[0]), words.length, words.length - 1, words.length - 2])].filter((n) => Number.isInteger(n) && n > 0 && n <= 1_000_000);
+  for (const template of new Set(templates)) for (const n of sizes) if (gives({ template, n, seed: 0 }, stdin)) return { template, n, seed: 0 };
+}
+
+/** Generated inputs travel as their recipe, which keeps links short. */
+const packCase = (c: Case, templates: string[]) => {
+  const { name, stdin } = c;
+  const gen = c.gen && gives(c.gen, stdin) ? c.gen : findRecipe(stdin, templates);
+  return { name, ...(gen ? { gen } : { stdin }), ...(c.expected ? { expected: c.expected } : {}) };
+};
+
+/** Everything another person needs, and nothing about this computer. */
+function pack(w: Workspace) {
   const side = (s: SideState) => {
     const d = draftOf(s);
     // On this computer, a toolchain's id is its folder, which can contain the owner's name.
     return { language: s.language, ...d, toolchain: /[\\/]/.test(d.toolchain) ? '' : d.toolchain };
   };
-  const data = await deflate(JSON.stringify({ v: 1, a: side(w.a), b: side(w.b), cases: w.cases.map(packCase), scaling: w.scaling, hunt: w.hunt, probe: w.probe, settings: w.settings }));
-  if (data.length > MAX_LINK) throw new Error('This is too large for a link. Shorten the inputs, or fill them in with Generate: generated inputs take almost no space.');
+  const templates = [w.probe?.template, w.scaling.template, w.hunt.template, ...EXAMPLES.flatMap((e) => e.cases.filter((c) => c.size).map((c) => c.stdin))].filter(Boolean);
+  return JSON.stringify({ v: 1, a: side(w.a), b: side(w.b), cases: w.cases.map((c) => packCase(c, templates)), scaling: w.scaling, hunt: w.hunt, probe: w.probe, settings: w.settings });
+}
+
+export const makeFile = (w: Workspace) => new Blob([pack(w)], { type: 'application/json' });
+
+export async function makeLink(w: Workspace): Promise<string> {
+  const text = pack(w);
+  const data = new Blob([text]).size > MAX_TEXT ? '' : await deflate(text);
+  if (!data || data.length > MAX_LINK) throw new Error('These inputs are too large for any link. Choose “Save the comparison” in the Share menu and send the file instead.');
   return `${HOSTED ? location.origin : HOME}/app/${MARK}${data}`;
 }
 
 export const isShareLink = (text: string) => text.includes(MARK);
 
-/** Rebuilds a workspace from a link, taking over only fields of the right kind. */
+/** Rebuilds a workspace from a link. */
 export async function readLink(text: string): Promise<Workspace> {
-  const bad = new Error('This share link is damaged or incomplete. Ask for it again.');
-  let raw: any;
+  const bad = new Error('This share link is damaged or incomplete. Ask for it again, or ask for a file instead.');
+  let raw: unknown;
   try {
     raw = JSON.parse(await inflate(text.slice(text.indexOf(MARK) + MARK.length).trim()));
   } catch {
     throw bad;
   }
+  return unpack(raw, bad);
+}
+
+export async function readFile(file: Blob): Promise<Workspace> {
+  const bad = new Error('This is not a Hiyu comparison file, or it is damaged.');
+  if (file.size > MAX_FILE) throw new Error('This file is larger than 64 MB, which is too large to open.');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await file.text());
+  } catch {
+    throw bad;
+  }
+  return unpack(raw, bad);
+}
+
+/** Takes over only fields of the right kind. */
+function unpack(raw: any, bad: Error): Workspace {
   if (raw?.v !== 1 || !Array.isArray(raw.cases)) throw bad;
   const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
   const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && v >= lo && v <= hi ? v : fallback);

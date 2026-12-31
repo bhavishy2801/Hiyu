@@ -9,7 +9,7 @@ const built = await build({
   configFile: false, logLevel: 'silent',
   build: { write: false, minify: false, target: 'esnext', lib: { entry: fileURLToPath(new URL('../web/src/share.ts', import.meta.url)), formats: ['es'] } },
 });
-const { makeLink, readLink, isShareLink } = await import(`data:text/javascript;base64,${Buffer.from([built].flat()[0].output[0].code).toString('base64')}`);
+const { makeFile, makeLink, readFile, readLink, isShareLink } = await import(`data:text/javascript;base64,${Buffer.from([built].flat()[0].output[0].code).toString('base64')}`);
 
 const side = (language, code, over = {}) => ({ language, drafts: { [language]: { toolchain: 'gcc-13.2.0', standard: 'c++20', mode: '-O3', flags: '-Wall', code, ...over }, lua: { code: 'private draft' } } });
 const { expandTemplate } = await import('../engine/inputs.js');
@@ -45,7 +45,35 @@ test('folders of this computer never end up in a link', async () => {
   }
 });
 
-test('too much for a link is refused', () => assert.rejects(makeLink({ ...work, cases: [{ id: 'x', name: 'x', stdin: Array.from({ length: 40000 }, (_, i) => (i * 7919) % 1000003).join(' ') }] }), /too large for a link/));
+const NUMBERS = '{{n}}\n{{ints n 1 1000000}}\n';
+const only = (c) => ({ ...work, cases: [{ id: 'x', name: 'x', ...c }] });
+
+test('20,000 numbers of one\'s own fit in a link', async () => {
+  for (const stdin of [expandTemplate(NUMBERS, 20000, 77), `${expandTemplate(NUMBERS, 20000, 0)} `, expandTemplate(NUMBERS, 20000, 5).trimEnd()]) {
+    const back = await readLink(await makeLink(only({ stdin })));
+    assert.equal(back.cases[0].stdin, stdin);
+    assert.equal(back.cases[0].gen, undefined);
+  }
+});
+
+test('a lost recipe is found again, but only for an exact match', async () => {
+  const stdin = expandTemplate('{{n}} 100000\n{{ints n 1 100000}}\n', 20000); // the first example, as older versions saved it
+  const link = await makeLink(only({ stdin }));
+  assert.ok(link.length < 1500, String(link.length));
+  assert.equal((await readLink(link)).cases[0].stdin, stdin);
+  const own = expandTemplate(NUMBERS, 5000);
+  assert.ok((await makeLink({ ...only({ stdin: own }), probe: { ...work.probe, template: NUMBERS } })).length < 1500);
+});
+
+test('a file carries what no link can', async () => {
+  const big = only({ stdin: expandTemplate(NUMBERS, 900000, 9) });
+  await assert.rejects(makeLink(big), /Save the comparison/);
+  assert.equal((await readFile(makeFile(big))).cases[0].stdin, big.cases[0].stdin);
+  await assert.rejects(makeLink(only({ stdin: expandTemplate(NUMBERS, 2000000, 9) })), /Save the comparison/);
+  const path = makeFile({ ...work, a: side('cpp', 'x', { toolchain: 'cpp:/home/somebody/bin/g++' }) });
+  assert.ok(!(await path.text()).includes('somebody'));
+  for (const text of ['nonsense', '{}', 'null', '[1]']) await assert.rejects(readFile(new Blob([text])), /not a Hiyu comparison file/);
+});
 
 test('damaged and hostile links are refused or cleaned', async () => {
   const bad = /damaged or incomplete/;

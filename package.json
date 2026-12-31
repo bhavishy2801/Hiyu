@@ -1,7 +1,7 @@
 {
   "name": "hiyu",
   "productName": "Hiyu",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Compare two programs: verify they agree, then measure which is faster and by how much.",
   "author": "Hiyu",
   "private": true,

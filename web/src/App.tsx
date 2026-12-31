@@ -14,11 +14,11 @@ import { Pane, SIDE_NAME } from './Pane';
 import { FailureView, Progress, type Live } from './Progress';
 import { rankChoices, Ranking, type RankPlan } from './Ranking';
 import { Results } from './Results';
-import { isShareLink, makeLink, readLink } from './share';
-import { addHistory, applyExample, clearHistory, draftOf, dropAside, loadAside, putAside, loadHistory, HOSTED, loadPlace, loadWorkspace, newId, savePlace, saveWorkspace, settleWorkspace, type HistoryEntry } from './store';
+import { isShareLink, makeFile, makeLink, readFile, readLink } from './share';
+import { addHistory, applyExample, clearHistory, draftOf, dropAside, loadAside, putAside, contentOf, loadHistory, HOSTED, loadPlace, loadWorkspace, newId, savePlace, saveWorkspace, settleWorkspace, type HistoryEntry } from './store';
 import { applyTheme, DOWNLOAD, loadTheme, onSystemTheme, resolveTheme, saveTheme, themeColor, THEMES, type ThemeChoice } from './themes';
 import type { BlameResult, Diagnostic, Draft, Environment, FailureEvent, HuntResult, Job, LabOutcome, Place, RankResult, ReachResult, Result, ShapesResult, RunOutput, Settings, SideId, Workspace } from './types';
-import { Dialog, Icon, IconButton, Logo, Menu, Num, Segmented } from './ui';
+import { Dialog, download, Icon, IconButton, Logo, Menu, Num, Segmented } from './ui';
 
 declare global {
   interface Window {
@@ -237,8 +237,9 @@ function OutputView({ output, result }: { output: Output; result: Result | null 
   );
 }
 
-function ShareMenu({ onCopy, onOpen }: { onCopy: () => void; onOpen: (text: string) => void }) {
+function ShareMenu({ onCopy, onSave, onOpen, onFile }: { onCopy: () => void; onSave: () => void; onOpen: (text: string) => void; onFile: (f: File) => void }) {
   const [text, setText] = useState('');
+  const file = useRef<HTMLInputElement>(null);
   return (
     <Menu label="Share" icon="share" wide>
       {(close) => (
@@ -247,6 +248,10 @@ function ShareMenu({ onCopy, onOpen }: { onCopy: () => void; onOpen: (text: stri
             onCopy();
             close();
           }}><strong>Copy a link to this comparison</strong><span>Holds both programs, the inputs and the settings. Nothing is uploaded: everything is inside the link itself, so anyone who has it can read your code.</span></button>
+          <button type="button" className="menu-item" onClick={() => {
+            onSave();
+            close();
+          }}><strong>Save the comparison</strong><span>A file with everything in it, for large inputs or for chat apps that cut long links.</span></button>
           <form className="menu-form" onSubmit={(e) => {
             e.preventDefault();
             onOpen(text);
@@ -255,6 +260,13 @@ function ShareMenu({ onCopy, onOpen }: { onCopy: () => void; onOpen: (text: stri
             <label className="field"><span>Open a link you were given</span><input value={text} spellCheck={false} placeholder="https://hiyu.bhavishy.dev/app/#share=…" onChange={(e) => setText(e.target.value)} /></label>
             <button type="submit" className="text-button outlined" disabled={!text.trim()}>Open</button>
           </form>
+          <button type="button" className="menu-item quiet" onClick={() => file.current?.click()}>Open a file you were given</button>
+          <input ref={file} type="file" accept=".hiyu,.json" hidden aria-label="Comparison file" onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) onFile(f);
+            close();
+          }} />
         </>
       )}
     </Menu>
@@ -457,13 +469,16 @@ export function App() {
 
   const stop = () => running && api.cancel(running).catch((e: Error) => setNotice(e.message));
 
-  const openLink = useCallback(async (text: string) => {
+  const openShared = useCallback(async (read: Promise<Workspace>) => {
     try {
-      const w = await readLink(text);
-      if (now.current.running) return setNotice('Wait for the current run to finish, then open the link again.');
-      if (!initial.fresh) putAside(now.current.workspace);
+      const w = await read;
+      if (now.current.running) return setNotice('Wait for the current run to finish, then open it again.');
+      const mine = now.current.workspace;
+      const own = !initial.fresh || contentOf(mine) !== contentOf(initial.workspace); // not just the untouched first-visit example
       initial.fresh = false; // keeps the first-visit example from replacing it
-      setAside(loadAside());
+      const stored = !own || putAside(mine);
+      setAside((held) => held ?? loadAside() ?? (own ? mine : null));
+      if (!stored) setNotice('Your own work is too large for this browser to store. Go back to it before you close this page, or it will be lost.');
       // Someone else's code starts out in the cloud's sandbox, never directly on this computer.
       setPlace('cloud');
       const e = now.current.place === 'cloud' ? now.current.env : null;
@@ -485,12 +500,12 @@ export function App() {
       if (!isShareLink(location.hash)) return;
       const link = location.hash;
       window.history.replaceState(null, '', location.pathname); // a reload keeps later edits
-      openLink(link);
+      openShared(readLink(link));
     };
     check();
     window.addEventListener('hashchange', check);
     return () => window.removeEventListener('hashchange', check);
-  }, [openLink]);
+  }, [openShared]);
   const copyLink = async () => {
     let link;
     try {
@@ -500,11 +515,13 @@ export function App() {
     }
     try {
       await navigator.clipboard.writeText(link);
-      setNotice(link.length > 6000 ? `Link copied. It has ${link.length.toLocaleString('en-US')} characters, which some chat apps cut off.` : 'Link copied.');
+      setNotice(link.length > 6000 ? `Link copied. It is long, ${link.length.toLocaleString('en-US')} characters, and chat apps may cut it off. “Save the comparison” in the Share menu is safer there.` : 'Link copied.');
     } catch {
       setNotice('The browser did not allow copying. Click the page and try again.');
     }
   };
+
+  const saveFile = () => download('comparison.hiyu', makeFile(now.current.workspace));
 
   useEffect(() => {
     // Captured before the editors, which use these keys for something else.
@@ -583,6 +600,7 @@ export function App() {
     { group: 'Code', name: 'Show what changed between the programs', run: () => setDialog('diff') },
     { group: 'Code', name: 'Swap reference and candidate', run: swap, disabled: busy },
     { group: 'Share', name: 'Copy a link to this comparison', run: copyLink },
+    { group: 'Share', name: 'Save this comparison as a file', run: saveFile },
     ...TABS.map(([id, name]) => ({ group: 'Show', name, run: () => show(id) })),
     { group: 'Show', name: 'All languages and versions', run: () => setDialog('languages') },
     ...EXAMPLES.map((e) => ({ group: 'Example', name: e.name, run: () => openExample(e), disabled: busy || Boolean(missingFor(e)) })),
@@ -635,7 +653,7 @@ export function App() {
             </>
           )}
         </Menu>
-        <ShareMenu onCopy={copyLink} onOpen={(text) => (isShareLink(text) ? openLink(text) : setNotice('That is not a Hiyu share link.'))} />
+        <ShareMenu onCopy={copyLink} onSave={saveFile} onFile={(f) => openShared(readFile(f))} onOpen={(text) => (isShareLink(text) ? openShared(readLink(text)) : setNotice('That is not a Hiyu share link.'))} />
         <PlaceMenu place={place} disabled={Boolean(running)} onLanguages={() => setDialog('languages')} onChange={(p) => {
           savePlace(p);
           setPlace(p);
