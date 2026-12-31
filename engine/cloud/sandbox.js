@@ -5,7 +5,9 @@ import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { preload } from './preload.js';
+import { runBlame } from '../blame.js';
 import { runHunt, runRank } from '../lab.js';
+import { runReach, runShapes } from '../probe.js';
 import { languageById } from '../languages.js';
 import { Failure, runSingle, runTest } from '../session.js';
 import { useToolchains } from '../toolchains.js';
@@ -133,7 +135,7 @@ export async function main(request) {
     if (request.cloud) request.cloud.deadlineMs -= performance.now();
     stage = 'run';
     if (request.kind === 'run') emit({ type: 'output', ...(await runSingle(request)) });
-    else emit({ type: 'result', result: await { hunt: runHunt, rank: runRank, test: runTest }[request.kind](request, emit) });
+    else emit({ type: 'result', result: await { hunt: runHunt, rank: runRank, blame: runBlame, shapes: runShapes, reach: runReach, test: runTest }[request.kind](request, emit) });
   } catch (e) {
     if (e instanceof Failure) emit({ type: 'failure', kind: e.kind, message: e.message, detail: e.detail });
     else emit({ type: 'failure', kind: 'internal', message: stage === 'setup' ? `Preparing the cloud machine failed: ${e.message}` : e.message, detail: {} });

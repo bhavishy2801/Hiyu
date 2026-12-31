@@ -53,6 +53,7 @@ export function applyExample(w: Workspace, e: Example): Workspace {
     cases: e.cases.map((c) => ({ id: newId(), name: c.name, stdin: c.size ? expandTemplate(c.stdin, c.size) : c.stdin, ...(c.size ? { gen: { template: c.stdin, n: c.size, seed: 0 } } : {}) })),
     scaling: e.scaling ? { enabled: true, ...e.scaling } : { ...w.scaling, enabled: false },
     hunt: { ...w.hunt, ...e.hunt },
+    probe: { ...w.probe, template: e.scaling?.template ?? e.hunt.template, n: e.cases[0].size ?? 1000 },
   };
 }
 
@@ -62,13 +63,14 @@ export const BLANK: Workspace = {
   cases: [{ id: 'first', name: 'Input 1', stdin: '' }],
   scaling: { enabled: false, template: '{{n}}\n{{ints n 1 1000}}\n', sizes: '1000, 2000, 4000, 8000' },
   hunt: { template: '{{n}}\n{{ints n -10 10}}\n', min: 1, max: 30, seconds: 20 },
+  probe: { template: '{{n}}\n{{ints n 1 1000}}\n', n: 10000, seconds: 1 },
   settings: { effort: 'standard', timeoutSeconds: 10, memoryMB: 2048, compare: 'lines', tolerance: 1e-6 },
 };
 
 export function loadWorkspace(): { workspace: Workspace; fresh: boolean } {
   const saved = read<Workspace>('hiyu.workspace');
   if (saved?.a?.drafts && saved.b?.drafts && Array.isArray(saved.cases) && saved.cases.length) {
-    return { workspace: { ...BLANK, ...saved, scaling: { ...BLANK.scaling, ...saved.scaling }, hunt: { ...BLANK.hunt, ...saved.hunt }, settings: { ...BLANK.settings, ...saved.settings } }, fresh: false };
+    return { workspace: { ...BLANK, ...saved, scaling: { ...BLANK.scaling, ...saved.scaling }, hunt: { ...BLANK.hunt, ...saved.hunt }, probe: { ...BLANK.probe, ...saved.probe }, settings: { ...BLANK.settings, ...saved.settings } }, fresh: false };
   }
   return { workspace: applyExample(BLANK, EXAMPLES[0]), fresh: true };
 }
@@ -96,6 +98,9 @@ export const clearHistory = () => write('hiyu.history', []);
 export const HOSTED = import.meta.env.MODE === 'hosted';
 export const loadPlace = (): Place => (!HOSTED && read<Place>('hiyu.place') === 'local' ? 'local' : 'cloud');
 export const savePlace = (p: Place) => write('hiyu.place', p);
+
+export const loadWorth = () => ({ runs: '1,000', hours: '2', ...read<{ runs: string; hours: string }>('hiyu.worth') });
+export const saveWorth = (w: { runs: string; hours: string }) => write('hiyu.worth', w);
 
 export type Weights = { time: number; cpu: number; memory: number };
 export const loadWeights = (): Weights => ({ time: 60, cpu: 15, memory: 25, ...read<Weights>('hiyu.weights') });

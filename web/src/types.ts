@@ -8,8 +8,10 @@ export type Environment = { languages: Language[]; system: { cpu: string; thread
 export type Draft = { toolchain: string; standard: string; mode: string; flags: string; code: string };
 export type SideState = { language: string; drafts: Record<string, Draft> };
 /** gen is the recipe of a generated input; it only counts while it still gives exactly this stdin. */
-export type Case = { id: string; name: string; stdin: string; expected?: string; gen?: { template: string; n: number; seed: number } };
+export type Case = { id: string; name: string; stdin: string; expected?: string; gen?: { template: string; n: number; seed: number; shape?: string } };
 export type HuntSettings = { template: string; min: number; max: number; seconds: number };
+/** The input for the worst-case and biggest-n experiments. */
+export type ProbeSettings = { template: string; n: number; seconds: number };
 export type Settings = { effort: 'quick' | 'standard' | 'thorough'; timeoutSeconds: number; memoryMB: number; compare: string; tolerance: number };
 export type Workspace = {
   a: SideState;
@@ -17,6 +19,7 @@ export type Workspace = {
   cases: Case[];
   scaling: { enabled: boolean; template: string; sizes: string };
   hunt: HuntSettings;
+  probe: ProbeSettings;
   settings: Settings;
 };
 
@@ -68,8 +71,9 @@ export type TestEvent =
   | FailureEvent;
 export type RunOutput = { type: 'output'; stdout: string; stdoutBytes: number; stderr: string; diagnostics: Diagnostic[]; problem: string | null; cloud?: boolean; wallMs: number; cpuMs: number; peakBytes: number; compileMs: number | null };
 
-/** What the two experiments are doing right now. */
-export type Job = { kind: 'hunt' | 'rank'; stage: 'queue' | 'build' | 'hunt' | 'shrink' | 'measure'; done?: number; total?: number; n?: number; found?: number };
+/** What the experiments are doing right now. */
+export type Job = { kind: 'hunt' | 'rank' | 'blame' | 'shapes' | 'reach'; stage: 'queue' | 'build' | 'hunt' | 'shrink' | 'shapes' | 'reach' | 'measure'; done?: number; total?: number; n?: number; side?: SideId; found?: number };
+export type LabOutcome<T> = { result?: T; failure?: FailureEvent; key: string } | null;
 export type HuntResult = {
   tried: number;
   unsteady: number;
@@ -96,7 +100,32 @@ export type RankRow = SideInfo & {
   peakBytes: number;
   artifactBytes: number | null;
   compileMs: number | null;
+  /** The row that came out as exactly the same program. */
+  twin: number | null;
   speed: Ratio | null;
 };
 export type RankResult = { id: string; cloud: boolean; which: SideId; baseline: number | null; rounds: number; inputs: number; rows: RankRow[] };
-export type JobEvent<T> = { type: 'stage'; stage: Job['stage']; done?: number; total?: number; n?: number } | { type: 'result'; result: T } | { type: 'cancelled' } | FailureEvent;
+export type BlameResult = {
+  id: string;
+  cloud: boolean;
+  rounds: number;
+  inputs: number;
+  builds: number;
+  total: Ratio;
+  ms: { a: number; b: number };
+  parts: { share: Ratio; identical: boolean; joined: number; pieces: { lineA: number; lineB: number; removed: string[]; added: string[]; more: number }[] }[];
+  broken: number;
+  credit: number;
+  simpler: { code: string; speed: Ratio; drops: number } | null;
+};
+export type ShapesResult = {
+  id: string;
+  cloud: boolean;
+  n: number;
+  template: string;
+  rounds: number;
+  rows: { shape: string; status: 'ok' | 'crash' | 'differs' | 'skipped'; note: string; failed: SideId[]; a: number | null; b: number | null; speed: Ratio | null; slowdown: { a: number; b: number } | null }[];
+};
+export type ReachSide = { n: number; ms: number | null; next: number | null; why: 'time' | 'crash' | 'input' | 'cap' | 'stopped'; note: string; exact: boolean; points: { n: number; ms: number }[] };
+export type ReachResult = { id: string; cloud: boolean; seconds: number; template: string; a: ReachSide; b: ReachSide; shared: number; agree: boolean | null };
+export type JobEvent<T> = { type: 'stage'; stage: Job['stage']; done?: number; total?: number; n?: number; side?: SideId } | { type: 'result'; result: T } | { type: 'cancelled' } | FailureEvent;

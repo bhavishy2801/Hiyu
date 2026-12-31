@@ -36,6 +36,24 @@ Time, memory, compile time, program size, code complexity, and how the time grow
   <img src="docs/scorecard-dark.webp" alt="The scorecard: every measure for both programs, an overall score with sliders, remarks, and a chart of time against input size." />
 </picture>
 
+### It tells you which change made it faster
+
+**Explain** takes the candidate's changes apart, builds every mix of them, and measures what each one brings. Changes that only work together are kept together. If some bring nothing, one click takes them out again, and if the compiler makes exactly the same program with or without a change, Hiyu says so.
+
+<img src="docs/blame.webp" alt="Three changes to a C++ program: a hash map brings 1.66 times, faster input 1.40 times, and a bit trick has no effect." />
+
+### It finds the input that hurts
+
+**Worst case** runs the same kind of values sorted, reversed, all equal and more. Here a quicksort that keeps up on random numbers falls far behind on sorted ones.
+
+<img src="docs/shapes.webp" alt="Times of a merge sort and a quicksort for seven arrangements of the same numbers." />
+
+### It turns a speedup into something you can picture
+
+**Biggest n** runs larger and larger inputs to find how much each program finishes within a time limit, and checks that both still print the same answer there.
+
+<img src="docs/reach.webp" alt="In one second the nested loops handle 43,500 numbers, and the hash map at least 1,300,000." />
+
 ### It finds the input that breaks your code
 
 **Find a mismatch** runs both programs on small random inputs until they disagree or one of them crashes, then looks for an even smaller input that shows the problem. One click adds it to your tests.
@@ -51,6 +69,7 @@ Time, memory, compile time, program size, code complexity, and how the time grow
 ### And more
 
 - **Expected answers.** Two programs can agree and both be wrong. Give an input its known answer to catch that.
+- **Is it worth it?** Enter how often the program runs to see what the speedup saves in a year, and when your work has paid off.
 - **Estimates.** After a test with growing inputs, enter any size to see how long each program should take, and where one overtakes the other.
 - **Generated inputs.** Write a template such as `{{n}}` and `{{ints n 1 1000}}` instead of pasting numbers.
 - **Share links.** The whole comparison fits inside the link. Nothing is uploaded, and opening one never overwrites your own work.
@@ -160,6 +179,7 @@ Choose under **Cloud** in the top bar.
 - Your code and inputs leave your computer. Do not send anything secret.
 - A test can use about 70 seconds, and each run at most 20 seconds of processor time and 1200 MB.
 - The machines are shared and often busy, so elapsed time says little. The cloud compares **processor time**: the work a program does, without the time it waits for its turn. For programs that use several threads or wait on purpose, compare on your own computer.
+- Explaining a speedup takes both programs in one language. It tries every mix of at most 3 changes in the cloud and 4 on your computer; with more, neighbors are joined.
 - A search for a mismatch lasts at most 40 seconds, and a ranking takes at most 8 builds. When time runs short, the last builds are left out and marked.
 - It depends on a service that Hiyu does not control. If Wandbox is down or changes, the cloud stops working until it is back or `engine/cloud/` is adapted.
 - A language that nobody used recently loads slowly, up to a minute. Hiyu then tries once more by itself.
@@ -203,7 +223,7 @@ npm start
 
 | Folder | Contents |
 |---|---|
-| `engine/` | Toolchain detection, building, measuring, statistics; `lab.js` holds the mismatch search and the build ranking |
+| `engine/` | Toolchain detection, building, measuring, statistics; `lab.js` holds the mismatch search and the build ranking, `blame.js` explains a speedup, `probe.js` finds the worst case and the biggest n |
 | `engine/cloud/` | Cloud client, compiler catalogue, and the entry point that runs in the cloud |
 | `native/` | `runner.c`, the small helper that runs one program and reports its cost |
 | `server/` | API and website server |

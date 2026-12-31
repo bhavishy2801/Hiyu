@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api';
 import { expandTemplate } from '../../engine/inputs.js';
 import { CodeDiff } from './CodeDiff';
+import { Explain } from './Explain';
+import { Reach } from './Reach';
+import { Shapes, shapeName } from './Shapes';
 import { EXAMPLES } from './examples';
 import { bytes, ms, times } from './format';
 import { Hunt } from './Hunt';
@@ -14,7 +17,7 @@ import { Results } from './Results';
 import { isShareLink, makeLink, readLink } from './share';
 import { addHistory, applyExample, clearHistory, draftOf, dropAside, loadAside, putAside, loadHistory, HOSTED, loadPlace, loadWorkspace, newId, savePlace, saveWorkspace, settleWorkspace, type HistoryEntry } from './store';
 import { applyTheme, DOWNLOAD, loadTheme, onSystemTheme, resolveTheme, saveTheme, themeColor, THEMES, type ThemeChoice } from './themes';
-import type { Diagnostic, Draft, Environment, FailureEvent, HuntResult, Job, Place, RankResult, Result, RunOutput, Settings, SideId, Workspace } from './types';
+import type { BlameResult, Diagnostic, Draft, Environment, FailureEvent, HuntResult, Job, LabOutcome, Place, RankResult, ReachResult, Result, ShapesResult, RunOutput, Settings, SideId, Workspace } from './types';
 import { Dialog, Icon, IconButton, Logo, Menu, Num, Segmented } from './ui';
 
 declare global {
@@ -23,7 +26,8 @@ declare global {
   }
 }
 
-type Tab = 'inputs' | 'results' | 'output' | 'hunt' | 'rank';
+type Tab = 'inputs' | 'results' | 'output' | Job['kind'];
+const TABS: [Tab, string][] = [['inputs', 'Inputs'], ['results', 'Results'], ['output', 'Output'], ['blame', 'Explain'], ['shapes', 'Worst case'], ['reach', 'Biggest n'], ['hunt', 'Find a mismatch'], ['rank', 'Rank builds']];
 type Outcome = { kind: 'result'; result: Result; key: string } | { kind: 'failure'; failure: FailureEvent } | null;
 type Output = Partial<Record<SideId, RunOutput>> & { input?: string };
 
@@ -39,6 +43,12 @@ const testRequest = (w: Workspace) => ({
   settings: w.settings,
 });
 const huntRequest = (w: Workspace) => ({ a: sideRequest(w, 'a'), b: sideRequest(w, 'b'), hunt: w.hunt, settings: w.settings });
+const blameRequest = (w: Workspace) => ({ a: sideRequest(w, 'a'), b: sideRequest(w, 'b'), cases: testRequest(w).cases, settings: w.settings });
+const shapesRequest = (w: Workspace) => ({ a: sideRequest(w, 'a'), b: sideRequest(w, 'b'), probe: { template: w.probe.template, n: w.probe.n }, settings: w.settings });
+const reachRequest = (w: Workspace) => ({ a: sideRequest(w, 'a'), b: sideRequest(w, 'b'), probe: { template: w.probe.template, seconds: w.probe.seconds }, settings: w.settings });
+const REQUESTS = { blame: blameRequest, shapes: shapesRequest, reach: reachRequest };
+type Labs = { blame: LabOutcome<BlameResult>; shapes: LabOutcome<ShapesResult>; reach: LabOutcome<ReachResult> };
+const NO_LABS: Labs = { blame: null, shapes: null, reach: null };
 const NONE: Diagnostic[] = [];
 const MOD = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
@@ -280,6 +290,7 @@ export function App() {
   const [job, setJob] = useState<Job | null>(null);
   const [hunted, setHunted] = useState<{ result?: HuntResult; failure?: FailureEvent; key: string } | null>(null);
   const [ranked, setRanked] = useState<{ result?: RankResult; failure?: FailureEvent; drafts: Draft[]; language: string; key: string } | null>(null);
+  const [labs, setLabs] = useState<Labs>(NO_LABS);
   const [plan, setPlan] = useState<RankPlan>({ which: 'b', axis: 'mode', picks: {} });
   const [aside, setAside] = useState(loadAside);
   const [dock, setDock] = useState(0.36);
@@ -425,6 +436,13 @@ export function App() {
     setHunted(null);
     return experiment<HuntResult>('hunt', body, (o) => setHunted({ ...o, key: JSON.stringify(body) }));
   };
+  const startLab = (kind: keyof Labs) => {
+    const body = REQUESTS[kind](now.current.workspace);
+    setLabs((l) => ({ ...l, [kind]: null }));
+    return experiment(kind, body, (o) => setLabs((l) => ({ ...l, [kind]: { ...o, key: JSON.stringify(body) } })));
+  };
+  const lab = (kind: keyof Labs) => ({ job: job?.kind === kind ? job : null, stale: labs[kind] !== null && labs[kind]!.key !== JSON.stringify(REQUESTS[kind](workspace)), ready: Boolean(ready) && !busy, onStart: () => startLab(kind), onGo: go });
+  const changeProbe = (p: Partial<Workspace['probe']>) => setWorkspace((w) => ({ ...w, probe: { ...w.probe, ...p } }));
   const rankRequest = (w: Workspace, p: RankPlan, e: Environment | null, where: Place) => {
     const c = rankChoices(p, w, e, where);
     return { drafts: c.drafts, language: c.language, body: { which: p.which, variants: c.drafts.map((d) => ({ language: c.language, ...d })), cases: testRequest(w).cases, settings: w.settings } };
@@ -456,6 +474,7 @@ export function App() {
       setOutcome(null);
       setHunted(null);
       setRanked(null);
+      setLabs(NO_LABS);
       setTab('inputs');
     } catch (e) {
       setNotice((e as Error).message);
@@ -541,6 +560,7 @@ export function App() {
     setOutcome(null);
     setHunted(null);
     setRanked(null);
+    setLabs(NO_LABS);
     setTab('inputs');
     setDock(0.36);
   };
@@ -554,13 +574,16 @@ export function App() {
     { group: 'Run', name: 'Test both programs', keys: `${MOD} Enter`, run: test, disabled: busy || !ready },
     { group: 'Run', name: 'Run only the reference', run: () => run('a'), disabled: busy || !ready },
     { group: 'Run', name: 'Run only the candidate', run: () => run('b'), disabled: busy || !ready },
+    { group: 'Run', name: 'Explain which change made it faster', run: () => startLab('blame'), disabled: busy || !ready || workspace.a.language !== workspace.b.language },
+    { group: 'Run', name: 'Find the worst-case input', run: () => startLab('shapes'), disabled: busy || !ready },
+    { group: 'Run', name: 'Find the biggest n within the time limit', run: () => startLab('reach'), disabled: busy || !ready },
     { group: 'Run', name: 'Search for a mismatch now', run: startHunt, disabled: busy || !ready },
     { group: 'Run', name: 'Rank builds now', run: startRank, disabled: busy || !ready },
     { group: 'Run', name: 'Stop', run: stop, disabled: !busy },
     { group: 'Code', name: 'Show what changed between the programs', run: () => setDialog('diff') },
     { group: 'Code', name: 'Swap reference and candidate', run: swap, disabled: busy },
     { group: 'Share', name: 'Copy a link to this comparison', run: copyLink },
-    ...([['inputs', 'Inputs'], ['results', 'Results'], ['output', 'Output'], ['hunt', 'Find a mismatch'], ['rank', 'Rank builds']] as const).map(([id, name]) => ({ group: 'Show', name, run: () => show(id) })),
+    ...TABS.map(([id, name]) => ({ group: 'Show', name, run: () => show(id) })),
     { group: 'Show', name: 'All languages and versions', run: () => setDialog('languages') },
     ...EXAMPLES.map((e) => ({ group: 'Example', name: e.name, run: () => openExample(e), disabled: busy || Boolean(missingFor(e)) })),
     ...THEMES.map((t) => ({ group: 'Theme', name: t.name, run: () => theme.choose(t.id) })),
@@ -665,7 +688,7 @@ export function App() {
         <section className="dock" aria-label="Inputs and results">
           <header className="dock-head" onPointerDown={drag('y', work, setDock)}>
             <div role="tablist">
-              {([['inputs', 'Inputs'], ['results', 'Results'], ['output', 'Output'], ['hunt', 'Find a mismatch'], ['rank', 'Rank builds']] as const).map(([id, label]) => (
+              {TABS.map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => show(id)}>{label}</button>
               ))}
             </div>
@@ -675,6 +698,17 @@ export function App() {
           <div className="dock-body" role="tabpanel" aria-live={live ? 'off' : 'polite'}>
             {tab === 'inputs' && <Inputs workspace={workspace} selected={selected} onSelect={setSelected} onChange={patch} />}
             {tab === 'output' && (running && !live && !job ? <p className="empty">{place === 'cloud' ? 'Running in the cloud. This usually takes 5 to 20 seconds.' : 'Running…'}</p> : <OutputView output={output} result={shownResult} />)}
+            {tab === 'blame' && <Explain {...lab('blame')} workspace={workspace} outcome={labs.blame} onUse={(code) => {
+              setWorkspace((w) => ({ ...w, b: { ...w.b, drafts: { ...w.b.drafts, [w.b.language]: { ...draftOf(w.b), code } } } }));
+              setNotice('The candidate keeps only the changes that help. Ctrl+Z in the editor brings the rest back.');
+            }} />}
+            {tab === 'shapes' && <Shapes {...lab('shapes')} settings={workspace.probe} outcome={labs.shapes} full={workspace.cases.length >= 50} onChange={changeProbe} onKeep={(shape, r) => {
+              const gen = { template: r.template, n: r.n, seed: 0, shape };
+              patch({ cases: [...workspace.cases, { id: newId(), name: `${shapeName(shape)}, n = ${r.n.toLocaleString('en-US')}`, stdin: expandTemplate(r.template, r.n, 0, shape), gen }] });
+              setSelected(workspace.cases.length);
+              setTab('inputs');
+            }} />}
+            {tab === 'reach' && <Reach {...lab('reach')} settings={workspace.probe} place={place} outcome={labs.reach} onChange={changeProbe} />}
             {tab === 'hunt' && <Hunt settings={workspace.hunt} place={place} job={job?.kind === 'hunt' ? job : null} outcome={hunted} stale={hunted !== null && hunted.key !== JSON.stringify(huntRequest(workspace))} ready={Boolean(ready) && !busy} full={workspace.cases.length >= 50}
               onChange={(p) => setWorkspace((w) => ({ ...w, hunt: { ...w.hunt, ...p } }))} onStart={startHunt} onGo={go} onKeep={(f) => {
                 const gen = { template: f.template, n: f.n, seed: f.seed };
@@ -688,7 +722,7 @@ export function App() {
                 setNotice(`The ${which === 'a' ? 'reference' : 'candidate'} now uses this build.`);
               }} />}
             {tab === 'results' && (live ? <Progress live={live} />
-              : outcome?.kind === 'result' ? <Results key={outcome.result.id} result={outcome.result} stale={outcome.key !== key} />
+              : outcome?.kind === 'result' ? <Results key={outcome.result.id} result={outcome.result} stale={outcome.key !== key} onExplain={workspace.a.language === workspace.b.language && outcome.key === key ? () => { show('blame'); startLab('blame'); } : undefined} />
               : outcome?.kind === 'failure' ? <FailureView failure={outcome.failure} onGo={go} onHunt={() => show('hunt')} />
               : <div className="waiting">
                   <div className="waiting-lanes" aria-hidden="true"><i className="a" /><i className="b" /></div>

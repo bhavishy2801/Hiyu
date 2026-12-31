@@ -1,5 +1,5 @@
 import { cloudLanguages, runInCloud } from '../../engine/cloud/client.js';
-import type { Environment, FailureEvent, JobEvent, Language, Place, RunOutput, TestEvent } from './types';
+import type { Environment, FailureEvent, Job, JobEvent, Language, Place, RunOutput, TestEvent } from './types';
 
 /** The engine's own source: it is sent to the cloud machine and does the measuring there. */
 const source = import.meta.glob<string>(['../../engine/*.js', '../../engine/cloud/sandbox.js', '../../engine/cloud/preload.js', '../../native/runner.c'], { query: '?raw', import: 'default' });
@@ -60,10 +60,10 @@ export async function runOne(place: Place, { id, ...body }: RunRequest): Promise
 
 type Streamed = { id: string; a?: Side; b?: Side; variants?: Side[] };
 export const runTest = (place: Place, body: Streamed, onEvent: (e: TestEvent) => void) => stream(place, 'test', body, onEvent);
-export const runJob = <T,>(place: Place, kind: 'hunt' | 'rank', body: Streamed, onEvent: (e: JobEvent<T>) => void) => stream(place, kind, body, onEvent);
+export const runJob = <T,>(place: Place, kind: Job['kind'], body: Streamed, onEvent: (e: JobEvent<T>) => void) => stream(place, kind, body, onEvent);
 
 /** Streams one job; events arrive as one JSON object per line. */
-async function stream(place: Place, kind: 'test' | 'hunt' | 'rank', { id, ...body }: Streamed, onEvent: (e: any) => void) {
+async function stream(place: Place, kind: 'test' | Job['kind'], { id, ...body }: Streamed, onEvent: (e: any) => void) {
   if (place === 'cloud') return inCloud(id, { kind, ...body, ...(body.variants ? { variants: body.variants.map(withSpec) } : { a: withSpec(body.a!), b: withSpec(body.b!) }) }, onEvent);
   const r = await request(`/api/${kind}`, { id, ...body });
   const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();

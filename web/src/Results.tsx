@@ -3,6 +3,7 @@ import { Legend, Race, RoundsChart, ScalingChart } from './charts';
 import { bytes, change, describeSide, markdownReport, ms, times, value } from './format';
 import { drawCard } from './card';
 import { Predict } from './Predict';
+import { Worth } from './Worth';
 import { loadWeights, saveWeights, type Weights } from './store';
 import type { Metric, Result } from './types';
 import { download, Icon, Segmented } from './ui';
@@ -77,7 +78,7 @@ function Overall({ result, basis }: { result: Result; basis: 'total' | 'compute'
   );
 }
 
-export function Results({ result, stale }: { result: Result; stale: boolean }) {
+export function Results({ result, stale, onExplain }: { result: Result; stale: boolean; onExplain?: () => void }) {
   const [basis, setBasis] = useState<'total' | 'compute'>('total');
   const [copied, setCopied] = useState(false);
   const use = basis === 'compute' && result.speed.compute ? 'compute' : 'total';
@@ -113,6 +114,7 @@ export function Results({ result, stale }: { result: Result; stale: boolean }) {
             <div><dt>Rounds won</dt><dd>{result.wins} of {result.settings.rounds}</dd></div>
             <div><dt>Outputs</dt><dd>match on {result.checked === 1 ? '1 input' : `all ${result.checked} inputs`}{result.expected ? ', as expected' : ''}</dd></div>
           </dl>
+          {onExplain && r.verdict !== 'same' && <button type="button" className="text-button outlined" onClick={onExplain}><Icon name="search" size={14} />Which change did this?</button>}
         </div>
         <div className="hero-race">
           <Segmented label="What to time" value={use} onChange={setBasis} options={[
@@ -142,6 +144,7 @@ export function Results({ result, stale }: { result: Result; stale: boolean }) {
         </div>
         <div>
           <Overall result={result} basis={use} />
+          <Worth result={result} />
           {result.insights.length > 0 && (
             <section>
               <h3>What stands out</h3>

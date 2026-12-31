@@ -1,6 +1,6 @@
 // A comparison packed into a link. Everything sits after the # of the address, which browsers
 // never send to a server, so sharing needs no account and stores nothing anywhere.
-import { expandTemplate } from '../../engine/inputs.js';
+import { expandTemplate, SHAPES } from '../../engine/inputs.js';
 import { STARTERS } from './starters.js';
 import { BLANK, draftOf, HOSTED, newId } from './store';
 import type { Case, SideState, Workspace } from './types';
@@ -43,7 +43,7 @@ async function inflate(data: string) {
 /** Generated inputs travel as their recipe, which keeps links short. */
 const packCase = (c: Case) => {
   const { name, stdin, gen } = c;
-  const same = gen && expandTemplate(gen.template, gen.n, gen.seed) === stdin;
+  const same = gen && expandTemplate(gen.template, gen.n, gen.seed, gen.shape) === stdin;
   return { name, ...(same ? { gen } : { stdin }), ...(c.expected ? { expected: c.expected } : {}) };
 };
 
@@ -53,7 +53,7 @@ export async function makeLink(w: Workspace): Promise<string> {
     // On this computer, a toolchain's id is its folder, which can contain the owner's name.
     return { language: s.language, ...d, toolchain: /[\\/]/.test(d.toolchain) ? '' : d.toolchain };
   };
-  const data = await deflate(JSON.stringify({ v: 1, a: side(w.a), b: side(w.b), cases: w.cases.map(packCase), scaling: w.scaling, hunt: w.hunt, settings: w.settings }));
+  const data = await deflate(JSON.stringify({ v: 1, a: side(w.a), b: side(w.b), cases: w.cases.map(packCase), scaling: w.scaling, hunt: w.hunt, probe: w.probe, settings: w.settings }));
   if (data.length > MAX_LINK) throw new Error('This is too large for a link. Shorten the inputs, or fill them in with Generate: generated inputs take almost no space.');
   return `${HOSTED ? location.origin : HOME}/app/${MARK}${data}`;
 }
@@ -79,21 +79,22 @@ export async function readLink(text: string): Promise<Workspace> {
   const one = (c: any, i: number): Case => {
     const base = { id: newId(), name: str(c?.name, `Input ${i + 1}`).slice(0, 80), ...(c?.expected ? { expected: str(c.expected) } : {}) };
     if (!c?.gen) return { ...base, stdin: str(c?.stdin) };
-    const gen = { template: str(c.gen.template), n: num(c.gen.n, 0, 1_000_000, 0), seed: num(c.gen.seed, 0, 1e9, 0) };
+    const gen = { template: str(c.gen.template), n: num(c.gen.n, 0, 1_000_000, 0), seed: num(c.gen.seed, 0, 1e9, 0), ...(SHAPES.includes(c.gen.shape) ? { shape: str(c.gen.shape) } : {}) };
     try {
-      return { ...base, gen, stdin: expandTemplate(gen.template, gen.n, gen.seed) };
+      return { ...base, gen, stdin: expandTemplate(gen.template, gen.n, gen.seed, gen.shape) };
     } catch {
       throw bad;
     }
   };
   const cases = raw.cases.slice(0, 50).map(one);
-  const { scaling: sc, hunt: h, settings: st } = BLANK;
+  const { scaling: sc, hunt: h, probe: pr, settings: st } = BLANK;
   return {
     a: side(raw.a),
     b: side(raw.b),
     cases: cases.length ? cases : BLANK.cases,
     scaling: { enabled: raw.scaling?.enabled === true, template: str(raw.scaling?.template, sc.template), sizes: str(raw.scaling?.sizes, sc.sizes) },
     hunt: { template: str(raw.hunt?.template, h.template), min: num(raw.hunt?.min, 0, 1e5, h.min), max: num(raw.hunt?.max, 0, 1e5, h.max), seconds: num(raw.hunt?.seconds, 1, 300, h.seconds) },
+    probe: { template: str(raw.probe?.template, pr.template), n: num(raw.probe?.n, 1, 1e6, pr.n), seconds: num(raw.probe?.seconds, 0.2, 20, pr.seconds) },
     settings: {
       effort: (['quick', 'standard', 'thorough'] as const).find((e) => e === raw.settings?.effort) ?? st.effort,
       timeoutSeconds: num(raw.settings?.timeoutSeconds, 1, 120, st.timeoutSeconds),

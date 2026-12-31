@@ -3,7 +3,7 @@ import { crossover, growthName, model } from '../../engine/predict.js';
 import { duration, times } from './format';
 import type { Result } from './types';
 
-const parse = (t: string) => {
+export const parseCount = (t: string) => {
   const m = /^(\d+(?:\.\d+)?)(?:e(\d+)|([kmb]))?$/i.exec(t.replace(/[\s,_]/g, ''));
   const n = m ? Number(m[1]) * 10 ** (m[2] ? Number(m[2]) : m[3] ? { k: 3, m: 6, b: 9 }[m[3].toLowerCase()]! : 0) : NaN;
   return n >= 1 && n <= 1e12 ? Math.round(n) : null;
@@ -16,7 +16,7 @@ export function Predict({ result }: { result: Result }) {
   const [text, setText] = useState((largest * 10).toLocaleString('en-US'));
   const at = { a: model(scaling, result.startup, 'a'), b: model(scaling, result.startup, 'b') };
   if (!at.a && !at.b) return null;
-  const n = parse(text);
+  const n = parseCount(text);
   const cross = crossover(scaling, result.startup);
   return (
     <div className="predict">

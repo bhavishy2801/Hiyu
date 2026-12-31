@@ -11,7 +11,7 @@ const TICK_STRINGS = new Set(['javascript', 'typescript', 'go']);
 const SINGLE_STRINGS = new Set(['python', 'javascript', 'typescript', 'ruby', 'php', 'lua', 'perl', 'r', 'groovy', 'bash', 'sql', 'pascal']);
 
 /** Blank out comments and string contents, keeping line structure. */
-function strip(code, language) {
+export function strip(code, language) {
   let out = '';
   let i = 0;
   const skipTo = (end) => {

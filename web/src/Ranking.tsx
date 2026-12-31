@@ -37,12 +37,12 @@ export function rankChoices(plan: RankPlan, w: Workspace, env: Environment | nul
 
 const STATUS = { compile: 'Did not compile', crash: 'Failed', differs: 'Different answer', skipped: 'Not measured', ok: '' };
 
-function Row({ row, longest, which, base, onUse }: { row: RankRow; longest: number; which: SideId; base: boolean; onUse: () => void }) {
+function Row({ row, twin, longest, which, base, onUse }: { row: RankRow; twin?: RankRow; longest: number; which: SideId; base: boolean; onUse: () => void }) {
   const name = [row.toolchain, row.standard && !row.toolchain.startsWith(row.standard) ? row.standard : '', row.mode === 'Default' ? '' : row.mode].filter(Boolean).join(' · ');
   const s = row.speed;
   return (
     <tr>
-      <th scope="row">{name}{row.index === 0 ? <small>your current build</small> : base && <small>the others are compared with this one</small>}</th>
+      <th scope="row">{name}{row.index === 0 ? <small>your current build</small> : base && <small>the others are compared with this one</small>}{twin && row.medianMs !== null && <small>exactly the same program as {[twin.standard, twin.mode].filter((x) => x && x !== 'Default').join(' · ')}</small>}</th>
       {row.medianMs !== null && s ? (
         <>
           <td className="rank-bar"><span><i className={which} style={{ width: `${(row.medianMs / longest) * 100}%` }} /></span></td>
@@ -111,7 +111,7 @@ export function Ranking({ plan, workspace, env, place, job, outcome, stale, busy
             <div className="table-scroll">
               <table className="ranking">
                 <thead><tr><th scope="col">Build</th><th scope="col" /><th scope="col">{r.cloud ? 'Processor time' : 'Time'}</th><th scope="col">Speed</th><th scope="col">Memory</th><th scope="col">Size</th><th scope="col">Compile</th><th scope="col"><span className="sr">Use</span></th></tr></thead>
-                <tbody>{rows.map((x) => <Row key={x.index} row={x} longest={longest} which={r.which} base={x.index === r.baseline} onUse={() => onUse(r.which, outcome.language, outcome.drafts[x.index])} />)}</tbody>
+                <tbody>{rows.map((x) => <Row key={x.index} row={x} twin={r.rows.find((y) => y.index === x.twin)} longest={longest} which={r.which} base={x.index === r.baseline} onUse={() => onUse(r.which, outcome.language, outcome.drafts[x.index])} />)}</tbody>
               </table>
             </div>
             {r.rows.some((x) => x.status === 'differs') && <p className="hint">When the same code prints different answers in different builds, it often relies on behavior the language does not define.</p>}

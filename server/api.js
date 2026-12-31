@@ -1,6 +1,8 @@
 // The API, written against the standard Request/Response pair so that the web server and the
 // desktop app's private protocol share it unchanged.
+import { runBlame } from '../engine/blame.js';
 import { runHunt, runRank } from '../engine/lab.js';
+import { runReach, runShapes } from '../engine/probe.js';
 import { Failure, runSingle, runTest } from '../engine/session.js';
 import { getToolchains, readConfig, saveConfig, systemInfo } from '../engine/toolchains.js';
 
@@ -97,6 +99,9 @@ export function createApi({ log = console.error } = {}) {
     'POST /api/test': streamed(runTest),
     'POST /api/hunt': streamed(runHunt),
     'POST /api/rank': streamed(runRank),
+    'POST /api/blame': streamed(runBlame),
+    'POST /api/shapes': streamed(runShapes),
+    'POST /api/reach': streamed(runReach),
     'POST /api/run': single,
     'POST /api/cancel': (body) => {
       const hit = active && active.id === body.id;

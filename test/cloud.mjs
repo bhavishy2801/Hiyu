@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { cloudLanguages, runInCloud } from '../engine/cloud/client.js';
 import { STARTERS } from '../web/src/starters.js';
 
-export const FILES = ['engine/compare.js', 'engine/inputs.js', 'engine/lab.js', 'engine/languages.js', 'engine/more-languages.js', 'engine/metrics.js', 'engine/runner.js', 'engine/session.js', 'engine/stats.js', 'engine/toolchains.js', 'engine/cloud/sandbox.js', 'engine/cloud/preload.js', 'native/runner.c'];
+export const FILES = ['engine/blame.js', 'engine/compare.js', 'engine/inputs.js', 'engine/lab.js', 'engine/languages.js', 'engine/more-languages.js', 'engine/metrics.js', 'engine/probe.js', 'engine/runner.js', 'engine/session.js', 'engine/stats.js', 'engine/toolchains.js', 'engine/cloud/sandbox.js', 'engine/cloud/preload.js', 'native/runner.c'];
 const files = Object.fromEntries(FILES.map((f) => [f, readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')]));
 const every = process.argv.includes('--all-versions');
 const wanted = process.argv.slice(2).filter((x) => !x.startsWith('--'));

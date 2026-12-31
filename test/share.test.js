@@ -15,8 +15,8 @@ const side = (language, code, over = {}) => ({ language, drafts: { [language]: {
 const { expandTemplate } = await import('../engine/inputs.js');
 const work = {
   a: side('cpp', 'int main(){ /* größer × 結果 */ }'), b: side('python', 'print(1)'),
-  cases: [{ id: 'x', name: 'One', stdin: '1\n', expected: '2' }, { id: 'y', name: 'Many', stdin: expandTemplate('{{ints n 1 1000000}}', 20000, 5), gen: { template: '{{ints n 1 1000000}}', n: 20000, seed: 5 } }],
-  scaling: { enabled: true, template: '{{n}}', sizes: '1, 2' }, hunt: { template: '{{n}}', min: 2, max: 9, seconds: 10 },
+  cases: [{ id: 'x', name: 'One', stdin: '1\n', expected: '2' }, { id: 'z', name: 'Sorted', stdin: expandTemplate('{{ints n 1 1000000}}', 20000, 0, 'sorted'), gen: { template: '{{ints n 1 1000000}}', n: 20000, seed: 0, shape: 'sorted' } }, { id: 'y', name: 'Many', stdin: expandTemplate('{{ints n 1 1000000}}', 20000, 5), gen: { template: '{{ints n 1 1000000}}', n: 20000, seed: 5 } }],
+  scaling: { enabled: true, template: '{{n}}', sizes: '1, 2' }, hunt: { template: '{{n}}', min: 2, max: 9, seconds: 10 }, probe: { template: '{{n}} x', n: 77, seconds: 2 },
   settings: { effort: 'quick', timeoutSeconds: 7, memoryMB: 512, compare: 'float', tolerance: 0.001 },
 };
 const encode = async (v) => `#share=${Buffer.from(await new Response(new Blob([typeof v === 'string' ? v : JSON.stringify(v)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()).toString('base64url')}`;
@@ -27,6 +27,7 @@ test('a comparison survives the trip, and generated inputs stay small', async ()
   const back = await readLink(link);
   assert.deepEqual(back.a.drafts, { cpp: work.a.drafts.cpp }, 'other drafts are not included');
   assert.equal(back.b.drafts.python.code, 'print(1)');
+  assert.deepEqual(back.probe, work.probe);
   assert.deepEqual(back.cases.map(({ id, ...c }) => c), work.cases.map(({ id, ...c }) => c));
   for (const k of ['scaling', 'hunt', 'settings']) assert.deepEqual(back[k], work[k]);
 });

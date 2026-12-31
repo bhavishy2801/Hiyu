@@ -100,6 +100,8 @@ main > section { padding: 0 var(--edge); }
 
 .builds { display: grid; gap: 6px; }
 .build { display: grid; grid-template-columns: 62px minmax(0, 1fr) 82px; gap: 16px; align-items: center; min-height: 36px; }
+.builds.changes .build { grid-template-columns: minmax(0, 1fr) 84px; gap: 4px 16px; padding: 6px 0; }
+.builds.changes .build span { grid-column: 1 / -1; }
 .build div { height: 22px; border-radius: 6px; background: var(--surface); }
 .build i { display: block; height: 100%; min-width: 4px; border-radius: 6px; background: var(--b); }
 .build strong { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }

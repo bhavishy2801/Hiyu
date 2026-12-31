@@ -68,6 +68,45 @@ ${order}
 }
 `;
 
+const tweaks = (setup: string, map: string, test: string) => `#include <iostream>
+#include <map>
+#include <unordered_map>
+#include <vector>
+
+int main() {
+${setup}    int n;
+    std::cin >> n;
+    std::vector<int> a(n);
+    for (int& x : a) std::cin >> x;
+
+    ${map}
+    for (int x : a) ++seen[x];
+
+    // Add up the values that occur an even number of times.
+    long long sum = 0;
+    for (auto [value, count] : seen)
+        ${test}
+    std::cout << sum << "\\n";
+}
+`;
+
+const sorting = (body: string) => `#include <algorithm>
+#include <iostream>
+#include <vector>
+
+${body}
+
+int main() {
+    std::ios::sync_with_stdio(false);
+    int n;
+    std::cin >> n;
+    std::vector<int> a(n);
+    for (int& x : a) std::cin >> x;
+    sort(a, 0, n);
+    for (int x : a) std::cout << x << "\\n";
+}
+`;
+
 export const EXAMPLES: Example[] = [
   {
     id: 'pairs',
@@ -252,5 +291,49 @@ print(best)
     cases: [{ name: '2,000 numbers', stdin: '{{n}}\n{{ints n -1000 1000}}\n', size: 2000 }],
     scaling: { template: '{{n}}\n{{ints n -1000 1000}}\n', sizes: '500, 1000, 2000, 4000' },
     hunt: { template: '{{n}}\n{{ints n -10 10}}\n', min: 1, max: 20 },
+  },
+  {
+    id: 'tweaks',
+    name: 'Three tweaks: which one mattered?',
+    about: 'C++. Three changes at once. Explain shows what each one brings.',
+    a: { language: 'cpp', code: tweaks('', 'std::map<int, int> seen;', 'if (count % 2 == 0) sum += value;') },
+    b: { language: 'cpp', code: tweaks('    std::ios::sync_with_stdio(false);\n', 'std::unordered_map<int, int> seen;', 'if ((count & 1) == 0) sum += value;') },
+    cases: [{ name: '100,000 numbers', stdin: '{{n}}\n{{ints n 1 1000000}}\n', size: 100000 }],
+    scaling: { template: '{{n}}\n{{ints n 1 1000000}}\n', sizes: '25000, 50000, 100000, 200000' },
+    hunt: { template: '{{n}}\n{{ints n 1 9}}\n', min: 1, max: 40 },
+  },
+  {
+    id: 'sorting',
+    name: 'Sorting: a quicksort with a weak spot',
+    about: 'C++. Fine on random numbers. Worst case shows what sorted ones do to it.',
+    a: {
+      language: 'cpp',
+      code: sorting(`// Merge sort.
+void sort(std::vector<int>& a, int lo, int hi) {
+    if (hi - lo < 2) return;
+    int mid = (lo + hi) / 2;
+    sort(a, lo, mid);
+    sort(a, mid, hi);
+    std::vector<int> both(hi - lo);
+    std::merge(a.begin() + lo, a.begin() + mid, a.begin() + mid, a.begin() + hi, both.begin());
+    std::copy(both.begin(), both.end(), a.begin() + lo);
+}`),
+    },
+    b: {
+      language: 'cpp',
+      code: sorting(`// Quicksort around the first value.
+void sort(std::vector<int>& a, int lo, int hi) {
+    if (hi - lo < 2) return;
+    int last = lo;
+    for (int i = lo + 1; i < hi; ++i)
+        if (a[i] < a[lo]) std::swap(a[++last], a[i]);
+    std::swap(a[lo], a[last]);
+    sort(a, lo, last);
+    sort(a, last + 1, hi);
+}`),
+    },
+    cases: [{ name: '20,000 numbers', stdin: '{{n}}\n{{ints n 1 1000000}}\n', size: 20000 }],
+    scaling: { template: '{{n}}\n{{ints n 1 1000000}}\n', sizes: '20000, 40000, 80000, 160000' },
+    hunt: { template: '{{n}}\n{{ints n -10 10}}\n', min: 1, max: 40 },
   },
 ];

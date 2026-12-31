@@ -92,13 +92,21 @@
             <h3>The verdict comes with its doubt</h3>
             <p>One number is easy to believe and easy to get wrong. Hiyu gives the range the true speedup most likely lies in. When that range touches 1×, it says “No clear difference”.</p>
           </div>
-          <div class="figure"><div class="ranges" role="img"></div><p class="caption">Speedup of the five built-in examples, with 95% intervals.</p></div>
+          <div class="figure"><div class="ranges" role="img"></div><p class="caption">Speedup of five built-in examples, with 95% intervals.</p></div>
         </article>
         <p class="more">You also get memory, compile time, program size, code complexity and how the time grows with the input, plus one overall score that you can weight yourself.</p>
       </section>
 
       <section class="how tools" id="tools">
         <h2>Then dig deeper</h2>
+        <article>
+          <div>
+            <h3>See which change did it</h3>
+            <p>You changed three things and it got faster. Hiyu builds every mix of your changes, measures what each one brings, and tells you which ones you can take out again.</p>
+            <p><a href="/app/?example=tweaks">Try it on three tweaks</a></p>
+          </div>
+          <div class="figure"><div class="builds changes"><div class="build"><span>std::map becomes unordered_map</span><div><i style="width:100%"></i></div><strong>1.66×</strong></div><div class="build"><span>Faster input with sync_with_stdio(false)</span><div><i style="width:66%"></i></div><strong>1.40×</strong></div><div class="build"><span>count % 2 becomes count &amp; 1</span><div><i style="width:0%"></i></div><strong>no effect</strong></div></div><p class="caption">Three edits to one C++ program that made it 2.33× faster together. Processor time in the cloud, 31 December 2026.</p></div>
+        </article>
         <article>
           <div>
             <h3>Find the input that breaks it</h3>
@@ -124,6 +132,8 @@
           <div class="figure"><div class="builds"><div class="build"><span>O3</span><div><i style="width:4.7%"></i></div><strong>43 ms</strong></div><div class="build"><span>Ofast</span><div><i style="width:4.7%"></i></div><strong>43 ms</strong></div><div class="build"><span>O2</span><div><i style="width:7.8%"></i></div><strong>70 ms</strong></div><div class="build"><span>O1</span><div><i style="width:9.2%"></i></div><strong>84 ms</strong></div><div class="build"><span>Os</span><div><i style="width:13.7%"></i></div><strong>124 ms</strong></div><div class="build"><span>O0</span><div><i style="width:100.0%"></i></div><strong>908 ms</strong></div></div><p class="caption">The same matrix multiplication at six optimization levels of GCC 13.2. Processor time in the cloud, 29 December 2026.</p></div>
         </article>
         <ul class="also">
+          <li><h3>Find the worst case</h3><p>The same values sorted, reversed or all equal can make fast code crawl. <a href="/app/?example=sorting">See it happen to a quicksort</a>.</p></li>
+          <li><h3>Find the biggest n</h3><p>How many rows fit in one second? Hiyu tries larger and larger inputs until each program runs out of time.</p></li>
           <li><h3>Share by link</h3><p>Code, inputs and settings all fit inside the link. Nothing is uploaded, and no account is needed.</p></li>
           <li><h3>See further ahead</h3><p>Estimate the time for a million items from the growth measured on a few thousand.</p></li>
           <li><h3>Check a known answer</h3><p>Two programs can agree and both be wrong. Add the expected output to catch that.</p></li>

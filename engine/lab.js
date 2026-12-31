@@ -1,13 +1,13 @@
 // Two experiments that reuse the comparison's machinery: hunting for an input on which two
 // programs disagree, and ranking different builds of one program.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { compareOutputs } from './compare.js';
 import { expandTemplate } from './inputs.js';
 import { locateRunner } from './runner.js';
 import { build, clamp, CLOUD, describe, EFFORT, Failure, outputHead, resolveInputs, resolveLimits, resolveSettings, resolveSide, runProgram, workspace } from './session.js';
-import { median, speedup } from './stats.js';
+import { median, rng, speedup } from './stats.js';
 import { systemInfo } from './toolchains.js';
 
 const KEEP = 4000; // characters of output worth showing
@@ -15,8 +15,8 @@ const MAX_TRIES = 5000;
 const SHRINK_TRIES = 80;
 export const MAX_VARIANTS = { cloud: 8, local: 12 };
 
-const clockOf = (request) => (request.cloud ? 'cpuMs' : 'wallMs');
-const timer = (request) => {
+export const clockOf = (request) => (request.cloud ? 'cpuMs' : 'wallMs');
+export const timer = (request) => {
   const started = performance.now();
   return { spent: () => performance.now() - started, remaining: () => (request.cloud ? started + request.cloud.deadlineMs - performance.now() : Infinity) };
 };
@@ -153,13 +153,30 @@ export async function runHunt(request, emit, signal) {
   });
 }
 
+/** Equal for builds that came out as the same program, byte for byte; null where there is no program file. */
+async function fingerprint(program) {
+  if (!program.run.cmd.startsWith(program.dir)) return null;
+  const file = await readFile(program.run.cmd).catch(() => null);
+  if (!file) return null;
+  if (file.length > 0x40 && file.toString('latin1', 0, 2) === 'MZ') {
+    // Windows programs carry the time they were built, and a checksum that includes it.
+    const pe = file.readUInt32LE(0x3c);
+    if (pe + 92 <= file.length) {
+      file.fill(0, pe + 8, pe + 12);
+      file.fill(0, pe + 88, pe + 92);
+    }
+  }
+  return createHash('sha256').update(file).digest('hex');
+}
+
 /** Builds one program in several ways, checks that they all agree, and times them in turns. */
-export async function runRank(request, emit, signal) {
+export const runRank = (request, emit, signal) => rankBuilds(request, MAX_VARIANTS[request.cloud ? 'cloud' : 'local'], emit, signal);
+
+export async function rankBuilds(request, most, emit, signal) {
   await locateRunner();
   const settings = resolveSettings(request.settings);
   const limits = resolveLimits(settings, request.cloud);
   const wanted = Array.isArray(request.variants) ? request.variants : [];
-  const most = MAX_VARIANTS[request.cloud ? 'cloud' : 'local'];
   if (wanted.length < 2) throw new Failure('setup', 'Choose at least two builds to compare.');
   if (wanted.length > most) throw new Failure('setup', `Choose at most ${most} builds.`);
   const which = request.which === 'b' ? 'b' : 'a';
@@ -173,7 +190,7 @@ export async function runRank(request, emit, signal) {
       input.file = path.join(root, `input-${i}.txt`);
       await writeFile(input.file, input.text);
     }
-    const rows = sides.map((s, i) => ({ index: i, ...describe(s), status: 'ok', note: '', log: '', times: [], peakBytes: 0, artifactBytes: null, compileMs: null }));
+    const rows = sides.map((s, i) => ({ index: i, ...describe(s), status: 'ok', note: '', log: '', times: [], peakBytes: 0, artifactBytes: null, compileMs: null, twin: null }));
     const drop = (row, status, note, log = '') => Object.assign(row, { status, note, log: log.slice(0, KEEP) });
     const programs = new Map();
     const onePass = async (row, use = limits) => {
@@ -217,10 +234,18 @@ export async function runRank(request, emit, signal) {
       for (let row; (row = others.shift()); ) await make(row);
     }));
 
+    // --- Builds that came out identical are measured once; timing them apart would only show noise.
+    const prints = new Map();
+    for (const row of rows.filter((r) => r.status === 'ok')) {
+      const print = await fingerprint(programs.get(row.index));
+      if (print && prints.has(print)) row.twin = prints.get(print);
+      else if (print) prints.set(print, row.index);
+    }
+
     // --- Check that every build prints the same.
     let expected = null;
     let passMs = 0;
-    for (const row of rows.filter((r) => r.status === 'ok')) {
+    for (const row of rows.filter((r) => r.status === 'ok' && r.twin === null)) {
       if (row.index > 1 && time.remaining() < 18_000) {
         drop(row, 'skipped', 'No time was left on the cloud machine.');
         continue;
@@ -242,10 +267,13 @@ export async function runRank(request, emit, signal) {
       passMs += first.wall;
     }
 
-    // --- Measure in turns, rotating who goes first.
+    // --- Measure in turns, in a new order every round. With a fixed order, a build that always
+    // follows the same neighbour can look faster or slower than it is.
+    const rand = rng(rows.length);
     const plan = EFFORT[settings.effort];
-    const alive = () => rows.filter((r) => r.status === 'ok');
-    if (alive().length >= 2) {
+    const alive = () => rows.filter((r) => r.status === 'ok' && r.twin === null);
+    // Even a single distinct program is timed, so that its row shows numbers.
+    if (alive().length) {
       const budget = Math.min(plan.budgetMs, time.remaining() * 0.8);
       const rounds = Math.max(3, Math.min(plan.rounds, Math.floor(budget / (passMs + 25 * alive().length * cases.length))));
       const start = performance.now();
@@ -255,8 +283,11 @@ export async function runRank(request, emit, signal) {
         if (time.remaining() < each * 1.2) throw new Failure('runtime', 'The cloud machine ran out of time. Choose fewer builds or a smaller input, or try again.', { slow: true });
         emit({ type: 'stage', stage: 'measure', done: r, total: rounds });
         const turn = alive();
-        for (let i = 0; i < turn.length; i++) {
-          const row = turn[(i + r) % turn.length];
+        for (let i = turn.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [turn[i], turn[j]] = [turn[j], turn[i]];
+        }
+        for (const row of turn) {
           const pass = await onePass(row);
           if (pass.problem) drop(row, 'crash', `It failed in round ${r + 1}: ${pass.problem}.`, pass.log);
           else {
@@ -267,7 +298,12 @@ export async function runRank(request, emit, signal) {
       }
     }
 
-    const base = alive()[0];
+    for (const row of rows) {
+      if (row.twin === null) continue;
+      const { status, note, log, times, peakBytes } = rows[row.twin];
+      Object.assign(row, { status, note, log, times, peakBytes });
+    }
+    const base = rows.find((r) => r.status === 'ok');
     return {
       id: randomUUID(),
       cloud: Boolean(request.cloud),
